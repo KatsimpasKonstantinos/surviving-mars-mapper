@@ -1,3 +1,4 @@
+import type { Text } from '../i18n/de';
 import type { MapData, MapDataEntry } from '../types';
 import { clamp } from '../helper';
 import { RESOURCES, TERRAIN_ORDER, THREATS } from './attributes';
@@ -14,11 +15,11 @@ export const MAX_WEIGHT = 2;
 
 export interface ScoreCriterion {
   key: string;
-  label: string;
+  label: Text;
   group: 'Resources' | 'Disasters' | 'Site';
   /** What the two ends of the scale mean */
-  less: string;
-  more: string;
+  less: 'less' | 'fewer' | 'flatter' | 'easier';
+  more: 'more' | 'rougher' | 'harder';
   value: (entry: MapDataEntry) => number;
 }
 
@@ -27,16 +28,16 @@ export const SCORE_CRITERIA: ScoreCriterion[] = [
     key: a.criterion,
     label: a.label,
     group: 'Resources' as const,
-    less: 'less',
-    more: 'more',
+    less: 'less' as const,
+    more: 'more' as const,
     value: (e: MapDataEntry) => e[a.raw],
   })),
   ...THREATS.map((a) => ({
     key: a.criterion,
     label: a.label,
     group: 'Disasters' as const,
-    less: 'fewer',
-    more: 'more',
+    less: 'fewer' as const,
+    more: 'more' as const,
     value: (e: MapDataEntry) => e[a.raw],
   })),
   {
@@ -66,7 +67,7 @@ const weights = (w: Weights): Weights => ({
   ...w,
 });
 
-export const PRESETS: { key: string; label: string; weights: Weights }[] = [
+export const PRESETS: { key: string; label: Text; weights: Weights }[] = [
   {
     key: 'easy',
     label: 'Easy start',

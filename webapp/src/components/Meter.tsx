@@ -1,3 +1,5 @@
+import { useTranslate } from '../i18n';
+import type { Text } from '../i18n/de';
 import { MAX_BARS } from '../data/attributes';
 import './Meter.css';
 
@@ -8,15 +10,16 @@ export default function Meter({
   compact = false,
 }: {
   value: number;
-  label: string;
+  label: Text;
   /** Smaller bars, e.g. inside a filter list */
   compact?: boolean;
 }) {
+  const t = useTranslate();
   return (
     <div
       className={`meter-container${compact ? ' compact' : ''}`}
       role="img"
-      aria-label={`${label}: ${value} of ${MAX_BARS}`}
+      aria-label={t('{label}: {n} of {total}', { label: t(label), n: value, total: MAX_BARS })}
     >
       {Array.from({ length: MAX_BARS }, (_, index) => (
         <div key={index} className={`meter-box${index < value ? ' filled' : ''}`} />

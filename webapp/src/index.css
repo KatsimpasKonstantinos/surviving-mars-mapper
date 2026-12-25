@@ -60,19 +60,25 @@
     color-scheme: dark;
 
     --color-text: light-dark(rgb(15 23 42), rgb(241 245 249));
-    --color-text-secondary: light-dark(rgb(94 96 100), rgb(146 154 161));
+    --color-text-secondary: light-dark(rgb(65 77 96), rgb(146 154 161));
     --color-bg: light-dark(rgb(248 250 252), rgb(9 11 15));
     --color-shadow: light-dark(rgb(100 116 139 / 0.15), rgb(0 0 0));
     --color-primary: rgb(220 38 38);
-    --color-secondary: rgb(31 116 180);
-    --color-accent: rgb(255 255 0);
+    --color-secondary: light-dark(rgb(18 90 148), rgb(31 116 180));
+    /* The same blue for text: lighter on dark, where the other one is hard to read */
+    --color-link: light-dark(rgb(18 90 148), rgb(96 168 226));
+    /* The game's signal yellow glares on white, so light mode uses a softer yellow with a dark edge */
+    --color-accent: light-dark(rgb(240 232 28), rgb(255 255 0));
+    --color-accent-edge: light-dark(rgb(122 118 0), rgb(255 255 0));
 
     /* Neutral surfaces for cards and controls (brand colours stay above) */
-    --surface: light-dark(rgb(255 255 255 / 0.8), rgb(16 19 25 / 0.74));
+    --surface: light-dark(rgb(255 255 255 / 0.9), rgb(16 19 25 / 0.74));
     --surface-solid: light-dark(rgb(255 255 255), rgb(16 19 25));
-    --border: light-dark(rgb(15 23 42 / 0.1), rgb(255 255 255 / 0.09));
-    --border-strong: light-dark(rgb(15 23 42 / 0.2), rgb(255 255 255 / 0.18));
+    --border: light-dark(rgb(15 23 42 / 0.14), rgb(255 255 255 / 0.09));
+    --border-strong: light-dark(rgb(15 23 42 / 0.36), rgb(255 255 255 / 0.18));
     --hover: light-dark(rgb(15 23 42 / 0.05), rgb(255 255 255 / 0.06));
+    /* Outlined buttons: may sit right on the background picture */
+    --control: light-dark(rgb(255 255 255 / 0.75), transparent);
     --radius: 12px;
     --radius-sm: 8px;
     --shadow-card: 0 1px 2px rgb(0 0 0 / 0.12), 0 12px 32px -16px var(--color-shadow);
@@ -93,11 +99,21 @@
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scrollbar-width: thin;
+    scrollbar-color: light-dark(rgb(15 23 42 / 0.4), rgb(255 255 255 / 0.28)) transparent;
 
     animation: remove-blur 1s ease forwards;
 
+    /* The colony map is longer than the planet: nothing moves sideways on the way there */
+    &:has(.Home) {
+      scrollbar-gutter: stable;
+    }
+
     &.light {
       color-scheme: light;
+      /* Faded elements need more opacity on white to stay readable */
+      --faded: 0.6;
+      --placeholder: 1;
     }
   }
 
@@ -119,7 +135,7 @@
 
   :root.light body::before {
     background:
-      linear-gradient(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.2)),
+      linear-gradient(rgb(255 255 255 / 0.75), rgb(255 255 255 / 0.45)),
       url('./assets/004.webp') center / cover;
   }
 
@@ -136,6 +152,12 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+
+  h1 {
+    font-family: var(--font-heading);
+    font-size: clamp(1.5rem, 1.1rem + 1.6vw, 2rem);
+    line-height: 1.2;
   }
 
   p {
@@ -190,7 +212,7 @@
   }
 
   .data-error {
-    margin-block-start: 48px;
+    margin: 48px 24px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -225,45 +247,57 @@
     justify-content: center;
     gap: 0.4em;
     padding: 6px 14px;
-    background: transparent;
+    background: var(--control);
     color: var(--color-text);
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
     font-family: var(--font-subheading);
     font-size: 0.95rem;
+    white-space: nowrap;
     cursor: pointer;
     transition-property: background-color, border-color, color;
     transition-duration: var(--transition-duration);
 
-    &:hover:not(:disabled) {
+    &:hover:not(:disabled),
+    &[aria-expanded='true'] {
       background: var(--color-primary);
       border-color: var(--color-primary);
       color: white;
     }
 
     &:disabled {
-      opacity: 0.4;
+      opacity: var(--faded, 0.4);
       cursor: default;
     }
   }
 
   .panel-link {
-    color: var(--color-secondary);
+    color: var(--color-link);
 
     &:hover {
       text-decoration: underline;
+      text-underline-offset: 3px;
     }
   }
 
+  /* Small picture of a colony map */
+  .map-thumb {
+    display: block;
+    aspect-ratio: 16 / 9;
+    background: light-dark(rgb(226 228 236), rgb(24 27 36));
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
   /* Segmented control: a track of pill buttons, the chosen one is a red pill
-     (map view, match preferences, breakthrough filter) */
+     (map controls, match preferences, breakthrough filter) */
   .segmented {
     display: flex;
     padding: 2px;
     background: var(--hover);
     border-radius: 999px;
 
-    > button {
+    > :is(button, a) {
       padding: 1px 9px;
       background: transparent;
       color: var(--color-text-secondary);
@@ -275,17 +309,18 @@
       transition-property: background-color, color;
       transition-duration: var(--transition-duration);
 
-      &:hover:not(:disabled) {
+      /* :where keeps this as weak as the chosen one below, which stays white */
+      &:hover:where(:not(:disabled)) {
         color: var(--color-text);
       }
 
-      &:is([aria-checked='true'], [aria-pressed='true']) {
+      &:is([aria-checked='true'], [aria-pressed='true'], [aria-current='true']) {
         background: var(--color-primary);
         color: white;
       }
 
       &:disabled {
-        opacity: 0.35;
+        opacity: var(--faded, 0.35);
         cursor: default;
       }
     }
@@ -301,7 +336,7 @@
     line-height: 1.5;
 
     &:hover {
-      color: var(--color-secondary);
+      color: var(--color-link);
     }
   }
 }

@@ -7,8 +7,10 @@ import {
 import {
   breakthroughDoesFilterPass,
   breakthroughGoal,
+  keepOffered,
   type BreakthroughFilterModel,
 } from '../src/components/finder/breakthroughFilterLogic';
+import { firstBreakthroughs } from '../src/data/dlc';
 
 type ValueSetParams = Parameters<typeof valueSetDoesFilterPass>[0];
 type BreakthroughParams = Parameters<typeof breakthroughDoesFilterPass>[0];
@@ -35,7 +37,7 @@ describe('value set filter', () => {
 });
 
 describe('breakthrough filter', () => {
-  const site = { Coordinate: '12N45E', FirstBreakthroughs: ['GiantCrops', 'DesignedForestation'] };
+  const site = { Coordinate: '12N45E', xxhashShuffleBreakThroughTech: '1' };
   const passesBt = (model: BreakthroughFilterModel | null) =>
     breakthroughDoesFilterPass({
       model,
@@ -44,8 +46,19 @@ describe('breakthrough filter', () => {
 
   test('one breakthrough at the first choice is the first offer', () => {
     expect(passesBt(null)).toBe(true);
-    expect(passesBt({ values: ['GiantCrops'], maxChoices: 1 })).toBe(true);
+    for (const tech of firstBreakthroughs('1')) {
+      expect(passesBt({ values: [tech], maxChoices: 1 })).toBe(true);
+    }
     expect(passesBt({ values: ['Vocation'], maxChoices: 1 })).toBe(false);
+  });
+
+  test('drops breakthroughs the DLCs do not offer', () => {
+    const offered = new Set(['A', 'B']);
+    expect(keepOffered({ values: ['A', 'C'], maxChoices: 4 }, offered)).toEqual({
+      values: ['A'],
+      maxChoices: 4,
+    });
+    expect(keepOffered({ values: ['C'] }, offered)).toBeNull();
   });
 
   test('never fewer choices than breakthroughs', () => {

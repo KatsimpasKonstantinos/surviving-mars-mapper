@@ -68,7 +68,7 @@
         }
 
         &.disabled {
-          opacity: 0.45;
+          opacity: var(--faded, 0.45);
 
           label {
             cursor: default;
@@ -107,7 +107,7 @@
         cursor: pointer;
 
         &:disabled {
-          opacity: 0.4;
+          opacity: var(--faded, 0.4);
           cursor: default;
         }
       }

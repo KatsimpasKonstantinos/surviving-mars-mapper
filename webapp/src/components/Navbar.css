@@ -10,20 +10,22 @@
   }
 
   .navbar {
+    /* Shared height of the page pills, the language and the dark mode switch */
+    --nav-control: 2.5rem;
     position: relative;
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 1.5rem;
+    gap: 1rem;
     max-inline-size: 1600px;
     margin-inline: auto;
-    padding: 0.75rem 2rem;
+    padding: 0.75rem 1.5rem;
   }
 
   .navbar-header {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    gap: 1.25rem;
     font-family: var(--font-heading);
   }
 
@@ -42,10 +44,16 @@
     font-size: clamp(1.3rem, 1rem + 1.2vw, 1.6rem);
     font-weight: 700;
     line-height: 1.2;
+    white-space: nowrap;
+
+    @media (width <= 420px) {
+      font-size: clamp(1rem, 5vw, 1.3rem);
+    }
   }
 
   .hamburger-btn {
     display: none;
+    margin-inline-start: auto;
     padding: 0.4rem;
     background: transparent;
     border: 1px solid var(--border-strong);
@@ -71,15 +79,12 @@
     gap: 0.25rem;
   }
 
-  .dropdown-container {
-    position: relative;
-    display: inline-block;
-  }
-
   /* Borderless items; the current page is a red pill */
   .nav-button {
-    display: inline-block;
-    padding: 0.4rem 0.95rem;
+    display: inline-flex;
+    align-items: center;
+    block-size: var(--nav-control);
+    padding-inline: 0.7rem;
     background-color: transparent;
     color: var(--color-text-secondary);
     border: none;
@@ -87,6 +92,7 @@
     font-family: var(--font-subheading);
     font-size: 1.05rem;
     letter-spacing: 0.02em;
+    white-space: nowrap;
     cursor: pointer;
     transition-property: background-color, color;
     transition-duration: var(--transition-duration);
@@ -119,31 +125,36 @@
     vertical-align: 1px;
   }
 
-  .github-icon {
+  /* Language and dark mode, as high as the active page pill */
+  .navbar-settings {
     display: flex;
     align-items: center;
+    gap: 0.4rem;
+    margin-inline-start: 0.4rem;
+  }
+
+  .language-toggle {
     flex-shrink: 0;
-    margin-inline: 0.6rem 0.4rem;
-    color: var(--color-text-secondary);
-    transition: color var(--transition-duration) ease;
+    block-size: var(--nav-control);
+    padding: 3px;
 
-    svg {
-      inline-size: 24px;
-      block-size: 24px;
-    }
-
-    &:hover {
-      color: var(--color-text);
+    > button {
+      min-inline-size: 2.4rem;
+      padding-inline: 0.5rem;
+      font-family: var(--font-subheading);
+      font-size: 1.05rem;
+      letter-spacing: 0.02em;
     }
   }
 
-  @media (width <= 1200px) {
+  @media (width <= 1240px) {
     .navbar {
       padding: 0.6rem 1.25rem;
     }
 
     .navbar-header {
       inline-size: 100%;
+      gap: 0.75rem;
     }
 
     .hamburger-btn {
@@ -184,19 +195,17 @@
       }
     }
 
-    .nav-button,
-    .dropdown-container {
-      inline-size: 100%;
-      text-align: start;
-    }
-
     .nav-button {
-      padding: 0.55rem 0.9rem;
+      inline-size: 100%;
+      padding-inline: 0.9rem;
       border-radius: var(--radius-sm);
     }
 
-    .github-icon {
-      margin: 0.5rem 0.9rem;
+    .navbar-settings {
+      justify-content: space-between;
+      margin: 0.25rem 0 0;
+      padding: 0.6rem 0.25rem 0.1rem;
+      border-block-start: 1px solid var(--border);
     }
   }
 }

@@ -3,13 +3,11 @@ import DesignedForestation from '../assets/Breakthroughs/designed_forestation.we
 import LakeVaporators from '../assets/Breakthroughs/lake_vaporators.webp';
 import LandscapingNanites from '../assets/Breakthroughs/landscaping_nanites.webp';
 import ResilientVegetation from '../assets/Breakthroughs/broadleaf_adaptation.webp';
-import CaptureAsteroid from '../assets/Breakthroughs/capture_asteroids.webp';
 import CargobayOfHolding from '../assets/Breakthroughs/cargo_bay_holding.webp';
 import ConstructionNanites from '../assets/Breakthroughs/construction_nanites.webp';
 import GlobalSupport from '../assets/Breakthroughs/global_support.webp';
 import MarsMarketing from '../assets/Breakthroughs/marketing_mars.webp';
 import MolePeople from '../assets/Breakthroughs/mole_people.webp';
-import VehicleWeightOptimizations from '../assets/Breakthroughs/vehicle_optimization.webp';
 import HullPolarization from '../assets/Breakthroughs/hull_polarization.webp';
 import ProjectPhoenix from '../assets/Breakthroughs/project_phoenix.webp';
 import SoylentGreen from '../assets/Breakthroughs/soylent_green.webp';
@@ -56,6 +54,7 @@ import GoodVibrations from '../assets/Breakthroughs/good_vibrations.webp';
 import DomeStreamlining from '../assets/Breakthroughs/dome_streamlining.webp';
 import PrefabCompression from '../assets/Breakthroughs/prefab_compression.webp';
 import ExtractorAI from '../assets/Breakthroughs/extractor_ai.webp';
+import Replicator from '../assets/Breakthroughs/replicator.webp';
 import ServiceBots from '../assets/Breakthroughs/service_bots.webp';
 import OverchargeAmplification from '../assets/Breakthroughs/overcharge_amplifications.webp';
 import PlutoniumSynthesis from '../assets/Breakthroughs/plutonium_synthesis.webp';
@@ -72,13 +71,11 @@ const BreakthroughPreviewDictionary = {
   LakeVaporators: LakeVaporators,
   LandscapingNanites: LandscapingNanites,
   ResilientVegetation: ResilientVegetation,
-  CaptureAsteroid: CaptureAsteroid,
   CargobayOfHolding: CargobayOfHolding,
   ConstructionNanites: ConstructionNanites,
   GlobalSupport: GlobalSupport,
   MarsMarketing: MarsMarketing,
   MolePeople: MolePeople,
-  VehicleWeightOptimizations: VehicleWeightOptimizations,
   HullPolarization: HullPolarization,
   ProjectPhoenix: ProjectPhoenix,
   SoylentGreen: SoylentGreen,
@@ -125,6 +122,9 @@ const BreakthroughPreviewDictionary = {
   DomeStreamlining: DomeStreamlining,
   PrefabCompression: PrefabCompression,
   ExtractorAI: ExtractorAI,
+  Replicator: Replicator,
+  // The game uses the same icon for both
+  RobotServiceProtocols: ServiceBots,
   ServiceBots: ServiceBots,
   OverchargeAmplification: OverchargeAmplification,
   PlutoniumSynthesis: PlutoniumSynthesis,

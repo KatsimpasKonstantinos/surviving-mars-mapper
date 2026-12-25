@@ -1,6 +1,6 @@
-import { TechBreakthroughList } from '../helper/TechBreakthroughList';
 import { pickPath as findPath } from '../helper/fastBreakthroughs';
 import type { PathRequest, PathResponse } from '../workers/breakthroughPaths.worker';
+import { getPool } from './dlc';
 import { createStore } from './store';
 
 /**
@@ -12,8 +12,6 @@ export const MAX_TARGETS = 3;
 export const MAX_CHOICES = 5;
 /** Results kept for switching back and forth between filters */
 const CACHE_SIZE = 8;
-
-const LIST: readonly string[] = TechBreakthroughList;
 
 let coords: string[] | null = null;
 let worker: Worker | null = null;
@@ -47,16 +45,24 @@ export function setPathSearchSites(sites: [string, string][]) {
 }
 
 // The grid asks once per row with the same model: build the key once per model.
-let lastQuery: { techs: readonly string[]; maxChoices: number; key: string } | null = null;
+let lastQuery: { techs: readonly string[]; maxChoices: number; pool: string; key: string } | null =
+  null;
 function queryKey(techs: readonly string[], maxChoices: number) {
-  if (lastQuery?.techs !== techs || lastQuery.maxChoices !== maxChoices) {
-    lastQuery = { techs, maxChoices, key: `${maxChoices}:${[...techs].sort().join(',')}` };
+  const pool = getPool().key;
+  if (
+    lastQuery?.techs !== techs ||
+    lastQuery.maxChoices !== maxChoices ||
+    lastQuery.pool !== pool
+  ) {
+    const key = `${pool}:${maxChoices}:${[...techs].sort().join(',')}`;
+    lastQuery = { techs, maxChoices, pool, key };
   }
   return lastQuery.key;
 }
 
 /**
- * Sites with a pick path that gets all `techs` within `maxChoices` choices.
+ * Sites with a pick path that gets all `techs` within `maxChoices` choices, for the
+ * current DLCs.
  * Undefined while the worker is still searching (the search starts on the first call).
  */
 export function sitesWithPath(
@@ -70,7 +76,8 @@ export function sitesWithPath(
   worker.postMessage({
     type: 'query',
     key,
-    targets: techs.map((t) => LIST.indexOf(t)),
+    pool: getPool().key,
+    targets: [...techs],
     maxChoices,
   } satisfies PathRequest);
   updateStatus({ running: true, progress: 0 });
@@ -91,7 +98,7 @@ export function pickPath(
   if (pathCache?.key !== key) pathCache = { key, paths: new Map() };
   let path = pathCache.paths.get(coord);
   if (path === undefined) {
-    path = findPath(BigInt(seed), techs, maxChoices);
+    path = findPath(BigInt(seed), getPool(), techs, maxChoices);
     pathCache.paths.set(coord, path);
   }
   return path;

@@ -1,12 +1,11 @@
 import { useState } from 'react';
 import type { CustomFilterDisplayProps } from 'ag-grid-react';
 import { MAX_CHOICES, MAX_TARGETS, usePathSearchStatus } from '../../data/breakthroughPaths';
+import { useTranslate } from '../../i18n';
 import BreakthroughTooltip from '../BreakthroughTooltip';
 import CheckboxList from './CheckboxList';
 import type { ValueSetFilterParams } from './valueSetFilterLogic';
 import { breakthroughGoal, type BreakthroughFilterModel } from './breakthroughFilterLogic';
-
-const ordinal = (n: number) => ['1st', '2nd', '3rd'][n - 1] ?? `${n}th`;
 
 /**
  * Up to three breakthroughs, plus by which choice the site must let you pick all
@@ -17,6 +16,7 @@ export default function BreakthroughFilter({
   onModelChange,
   colDef,
 }: CustomFilterDisplayProps<unknown, unknown, BreakthroughFilterModel>) {
+  const t = useTranslate();
   const { options } = colDef.filterParams as ValueSetFilterParams;
   // Remembered while nothing is selected (the model is null then)
   const [chosen, setChosen] = useState(model?.maxChoices ?? 1);
@@ -32,11 +32,18 @@ export default function BreakthroughFilter({
     if (selected.length) update(selected, n);
   };
 
-  let hint = `Pick up to ${MAX_TARGETS} breakthroughs.`;
-  if (status.running) hint = `Searching pick paths… ${Math.round(status.progress * 100)}%`;
-  else if (selected.length === 1 && maxChoices === 1) hint = 'Offered at the first choice.';
+  // Without a selection, the number below the list says what to do
+  let hint: string | null = null;
+  if (status.running)
+    hint = t('Searching pick paths… {n}%', { n: Math.round(status.progress * 100) });
+  else if (selected.length === 1 && maxChoices === 1) hint = t('Offered at the first choice.');
   else if (selected.length > 0)
-    hint = `Sites where you can pick ${selected.length === 1 ? 'it' : 'all of them'} by the ${ordinal(maxChoices)} choice.`;
+    hint = t(
+      selected.length === 1
+        ? 'Sites where you can pick it by the {nth} choice.'
+        : 'Sites where you can pick all of them by the {nth} choice.',
+      { nth: t.ordinal(maxChoices) },
+    );
 
   return (
     <CheckboxList
@@ -50,7 +57,7 @@ export default function BreakthroughFilter({
       )}
     >
       <div className="vsf-depth">
-        <span id="vsf-depth-label">Get by choice</span>
+        <span id="vsf-depth-label">{t('Get by choice')}</span>
         <div className="segmented" role="radiogroup" aria-labelledby="vsf-depth-label">
           {Array.from({ length: MAX_CHOICES }, (_, i) => i + 1).map((n) => (
             <button
@@ -58,7 +65,7 @@ export default function BreakthroughFilter({
               type="button"
               role="radio"
               aria-checked={maxChoices === n}
-              aria-label={`${ordinal(n)} choice`}
+              aria-label={t('{nth} choice', { nth: t.ordinal(n) })}
               disabled={n < selected.length}
               onClick={() => changeChoices(n)}
             >
@@ -66,7 +73,7 @@ export default function BreakthroughFilter({
             </button>
           ))}
         </div>
-        <small>{hint}</small>
+        {hint && <small>{hint}</small>}
       </div>
     </CheckboxList>
   );

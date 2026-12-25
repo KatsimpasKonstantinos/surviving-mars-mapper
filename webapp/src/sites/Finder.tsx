@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { AgGridReact } from 'ag-grid-react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import {
   ModuleRegistry,
   ClientSideRowModelModule,
@@ -9,9 +9,11 @@ import {
   CustomFilterModule,
   QuickFilterModule,
   RowApiModule,
+  RowStyleModule,
   ClientSideRowModelApiModule,
   RenderApiModule,
   TooltipModule,
+  LocaleModule,
   ValidationModule,
   themeAlpine,
   type ColDef,
@@ -24,19 +26,16 @@ import {
 } from 'ag-grid-community';
 import type { coordinateString, MapData, MapDataEntry } from '../types';
 import { getBreakthroughImageSrc } from '../helper/BreakthroughPreview';
-import { formatBreakthroughName, InvalidTechs } from '../helper/BreakthroughTiers';
-import { TechBreakthroughList } from '../helper/TechBreakthroughList';
-import {
-  breakthroughSearch,
-  coordinateSearch,
-  LAYER_PARAM,
-  PREFS_PARAM,
-} from '../hooks/useUrlSync';
+import { useTranslate, type Translate } from '../i18n';
+import { deGrid } from '../i18n/de';
+import { breakthroughUrl, mapUrl } from '../helper/urls';
 import ValueSetFilter from '../components/finder/ValueSetFilter';
 import BreakthroughFilter from '../components/finder/BreakthroughFilter';
 import {
   breakthroughDoesFilterPass,
   breakthroughGoal,
+  keepOffered,
+  type BreakthroughFilterModel,
   type BreakthroughGoal,
 } from '../components/finder/breakthroughFilterLogic';
 import {
@@ -50,6 +49,7 @@ import ScoreWeights from '../components/finder/ScoreWeights';
 import CompareToggle from '../components/CompareToggle';
 import Meter from '../components/Meter';
 import ScoreBar from '../components/ScoreBar';
+import { firstBreakthroughs, prepareFirstBreakthroughs, usePool } from '../data/dlc';
 import { pickPath, setPathSearchSites, usePathSearchStatus } from '../data/breakthroughPaths';
 import { scoreSites, useWeights, type SiteScores } from '../data/score';
 import {
@@ -73,9 +73,11 @@ ModuleRegistry.registerModules([
   CustomFilterModule,
   QuickFilterModule,
   RowApiModule,
+  RowStyleModule,
   ClientSideRowModelApiModule,
   RenderApiModule,
   TooltipModule,
+  LocaleModule,
   ...(import.meta.env.DEV ? [ValidationModule] : []),
 ]);
 
@@ -115,18 +117,17 @@ interface FinderRowData extends MapDataEntry {
 
 type Def = ColDef<FinderRowData>;
 
-const BREAKTHROUGH_COLUMN = 'FirstBreakthroughs';
+const BREAKTHROUGH_COLUMN = 'Breakthroughs';
 const QUICK_FILTER_DELAY = 150;
 
-const BREAKTHROUGH_OPTIONS: ValueSetOption[] = TechBreakthroughList.filter(
-  (t) => !InvalidTechs.has(t),
-)
-  .map((id) => ({
-    value: id,
-    label: formatBreakthroughName(id),
-    icon: getBreakthroughImageSrc(id),
-  }))
-  .sort((a, b) => a.label!.localeCompare(b.label!));
+const breakthroughOptions = (offered: ReadonlySet<string>, t: Translate): ValueSetOption[] =>
+  [...offered]
+    .map((id) => ({
+      value: id,
+      label: t.tech(id),
+      icon: getBreakthroughImageSrc(id),
+    }))
+    .sort((a, b) => a.label.localeCompare(b.label, t.lang));
 
 /** Number filter with a single condition and a sensible default comparison. */
 const numberFilter = (
@@ -148,25 +149,32 @@ const setFilter = (params: ValueSetFilterParams): Partial<Def> => ({
 
 /** One column group per kind: the total while collapsed, each attribute when opened */
 const barColumns = (
-  headerName: 'Threats' | 'Resources',
+  t: Translate,
+  group: 'Threats' | 'Resources',
   attributes: readonly BarAttribute[],
   totalFilter: 'lessThanOrEqual' | 'greaterThanOrEqual',
 ): ColGroupDef<FinderRowData> => ({
-  headerName,
+  headerName: t(group),
   children: [
     {
-      colId: `${headerName}Total`,
-      headerName: 'Total',
-      headerTooltip: `Sum of all ${headerName === 'Threats' ? 'threat' : 'resource'} bars (${attributes.length}–${attributes.length * MAX_BARS})`,
+      colId: `${group}Total`,
+      headerName: t('Total'),
+      headerTooltip: t(
+        group === 'Threats'
+          ? 'Sum of all threat bars ({range})'
+          : 'Sum of all resource bars ({range})',
+        { range: `${attributes.length}–${attributes.length * MAX_BARS}` },
+      ),
       columnGroupShow: 'closed',
-      minWidth: 110,
+      minWidth: t.lang === 'de' ? 132 : 110,
       ...numberFilter(totalFilter),
       valueGetter: (params) => (params.data ? sumBars(params.data, attributes) : 0),
     },
     ...attributes.map((a): Def => ({
       field: a.bars,
-      headerName: a.label,
+      headerName: t(a.label),
       columnGroupShow: 'open',
+      minWidth: 130,
       ...setFilter({
         options: Array.from({ length: MAX_BARS }, (_, i) => ({
           value: i + 1,
@@ -184,14 +192,16 @@ const sameGoal = (a: BreakthroughGoal | null, b: BreakthroughGoal | null) =>
   a?.maxChoices === b?.maxChoices && a?.techs.join() === b?.techs.join();
 
 function Finder({ coordString, setCoordString, mapData, session, onSessionChange }: FinderProps) {
+  const t = useTranslate();
   const gridRef = useRef<AgGridReact<FinderRowData>>(null);
   const [quickFilter, setQuickFilter] = useState(session.quickFilter);
   const [appliedQuickFilter, setAppliedQuickFilter] = useState(session.quickFilter);
   const [displayedCount, setDisplayedCount] = useState<number | null>(null);
-  // ?prefs (e.g. from the map's match layer) opens the preferences right away
-  const [searchParams] = useSearchParams();
-  const [showWeights, setShowWeights] = useState(() => searchParams.has(PREFS_PARAM));
+  // Some links (e.g. on the map's match layer) open the preferences right away
+  const { state } = useLocation();
+  const [showWeights, setShowWeights] = useState(Boolean(state?.openPreferences));
   const weights = useWeights();
+  const pool = usePool();
   const pathSearch = usePathSearchStatus();
 
   // The grid reads these through refs, so a change only refreshes the affected column
@@ -199,6 +209,17 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
   const scores = scoreSites(mapData, weights);
   const scoresRef = useRef<SiteScores | null>(scores);
   const goalRef = useRef<BreakthroughGoal | null>(null);
+  const selectedRef = useRef(coordString);
+
+  // Only the rows of the last and of the new selected site look different
+  useEffect(() => {
+    const last = selectedRef.current;
+    selectedRef.current = coordString;
+    const api = gridRef.current?.api;
+    if (!api || last === coordString) return;
+    const rowNodes = [last, coordString].flatMap((site) => (site && api.getRowNode(site)) || []);
+    api.redrawRows({ rowNodes });
+  }, [coordString]);
 
   useEffect(() => {
     const api = gridRef.current?.api;
@@ -229,6 +250,15 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
     [mapData],
   );
 
+  useEffect(
+    () =>
+      prepareFirstBreakthroughs(
+        rowData.map((r) => r.xxhashShuffleBreakThroughTech),
+        pool,
+      ),
+    [rowData, pool],
+  );
+
   /** Remember the filters and hand the matching sites to the map */
   const syncSession = (api: GridApi<FinderRowData>) => {
     let matches: Set<string> | null = null;
@@ -250,9 +280,10 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
     return [
       {
         field: 'Coordinate',
+        headerName: t('Coordinate'),
         pinned: 'left',
         flex: 0,
-        width: 185,
+        width: 176,
         filter: 'agTextColumnFilter',
         filterParams: {
           filterOptions: ['contains', 'startsWith', 'equals'],
@@ -262,12 +293,8 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
         cellRenderer: (params: ICellRendererParams<FinderRowData>) => (
           <div className="coordinate-cell">
             <span>{params.value}</span>
-            <Link
-              to={{ pathname: '/', search: coordinateSearch(params.value) }}
-              className="chip"
-              title="Show on map"
-            >
-              Map
+            <Link to={mapUrl(params.value)} className="chip" title={t('Show on map')}>
+              {t('Map')}
             </Link>
             <CompareToggle site={params.value ?? null} />
           </div>
@@ -275,9 +302,10 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
       },
       {
         colId: 'Score',
-        headerName: 'Match',
-        headerTooltip:
+        headerName: t('Match'),
+        headerTooltip: t(
           'How well the site fits your preferences (0–100). Click "Match preferences" to adjust.',
+        ),
         width: 120,
         flex: 0,
         sort: 'desc',
@@ -294,62 +322,78 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
       },
       {
         field: 'SiteName',
-        headerName: 'Site Name',
+        headerName: t('Site Name'),
+        valueFormatter: (params) => t.data(params.value ?? ''),
+        getQuickFilterText: (params) => t.data(params.value ?? ''),
         flex: 1.4,
         minWidth: 120,
         ...setFilter({
           searchable: true,
           options: distinct(rowData, 'SiteName').map((name) => ({
             value: name,
-            label: name || '(unnamed)',
+            label: name ? t.data(name) : t('(unnamed)'),
           })),
         }),
       },
       {
         field: 'Difficulty',
-        headerName: 'Challenge',
-        minWidth: 140,
+        headerName: t('Challenge'),
+        minWidth: t.lang === 'de' ? 160 : 130,
         ...numberFilter('lessThanOrEqual'),
       },
       {
-        headerName: 'Environment',
+        headerName: t('Environment'),
         children: [
           {
             field: 'Topography',
-            minWidth: 165,
+            headerName: t('Topography'),
+            valueFormatter: (params) => t.data(params.value ?? ''),
+            getQuickFilterText: (params) => t.data(params.value ?? ''),
+            minWidth: 140,
             ...setFilter({
-              options: TERRAIN_ORDER.filter((t) => topographies.has(t)).map((t) => ({ value: t })),
+              options: TERRAIN_ORDER.filter((terrain) => topographies.has(terrain)).map(
+                (terrain) => ({
+                  value: terrain,
+                  label: t(terrain),
+                }),
+              ),
             }),
           },
           {
             field: 'Temperature',
-            headerName: 'Temp (°C)',
+            headerName: t('Temp (°C)'),
             columnGroupShow: 'open',
-            minWidth: 100,
+            minWidth: 120,
             ...numberFilter('greaterThanOrEqual'),
           },
           {
             field: 'Altitude',
-            headerName: 'Altitude (m)',
+            headerName: t('Altitude (m)'),
             columnGroupShow: 'open',
             minWidth: 110,
             ...numberFilter('inRange'),
           },
         ],
       },
-      barColumns('Threats', THREATS, 'lessThanOrEqual'),
-      barColumns('Resources', RESOURCES, 'greaterThanOrEqual'),
+      barColumns(t, 'Threats', THREATS, 'lessThanOrEqual'),
+      barColumns(t, 'Resources', RESOURCES, 'greaterThanOrEqual'),
       {
-        field: BREAKTHROUGH_COLUMN,
+        colId: BREAKTHROUGH_COLUMN,
+        valueGetter: (params) =>
+          params.data ? firstBreakthroughs(params.data.xxhashShuffleBreakThroughTech, pool) : [],
         cellDataType: false,
-        headerName: 'Breakthroughs',
-        headerTooltip:
+        headerName: t('Breakthroughs'),
+        headerTooltip: t(
           'The first choice offered. Filter for breakthroughs to see the pick path that gets them all.',
-        minWidth: 300,
+        ),
+        // For a path of five picks
+        minWidth: 240,
         sortable: false,
         filter: { component: BreakthroughFilter, doesFilterPass: breakthroughDoesFilterPass },
-        filterParams: { options: BREAKTHROUGH_OPTIONS } satisfies ValueSetFilterParams,
-        getQuickFilterText: (params) => params.value?.map(formatBreakthroughName).join(' ') ?? '',
+        filterParams: {
+          options: breakthroughOptions(pool.offered, t),
+        } satisfies ValueSetFilterParams,
+        getQuickFilterText: (params) => params.value?.map(t.tech).join(' ') ?? '',
         cellRenderer: (params: ICellRendererParams<FinderRowData, string[]>) => {
           const data = params.data;
           if (!data) return null;
@@ -376,7 +420,11 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
                   <BreakthroughTooltip id={tech} showWithoutDescription>
                     <img
                       src={getBreakthroughImageSrc(tech)}
-                      alt={`${path ? `Pick ${i + 1}: ` : ''}${formatBreakthroughName(tech)}`}
+                      alt={
+                        path
+                          ? t('Pick {n}: {name}', { n: i + 1, name: t.tech(tech) })
+                          : t.tech(tech)
+                      }
                       className={path && !goal.techs.includes(tech) ? 'filler' : undefined}
                       loading="lazy"
                     />
@@ -384,18 +432,15 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
                 </Fragment>
               ))}
               <Link
-                to={{
-                  pathname: '/breakthrough',
-                  search: breakthroughSearch(data.Coordinate, path ?? []),
-                }}
+                to={breakthroughUrl(data.Coordinate, pool, path ?? [])}
                 className="chip"
-                title={
+                title={t(
                   path
                     ? 'Open this pick path on the Breakthrough page'
-                    : 'Open the breakthrough tree'
-                }
+                    : 'Open the breakthrough tree',
+                )}
               >
-                {path ? 'Path' : 'Tree'}
+                {t(path ? 'Path' : 'Tree')}
               </Link>
             </div>
           );
@@ -403,8 +448,8 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
       },
       {
         field: 'MapTemplateID',
-        headerName: 'Map ID',
-        minWidth: 200,
+        headerName: t('Map ID'),
+        minWidth: 190,
         tooltip: true,
         tooltipComponent: MapPreviewTooltip,
         ...setFilter({
@@ -413,7 +458,18 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
         }),
       },
     ];
-  }, [rowData]);
+  }, [rowData, pool, t]);
+
+  /** The filters to start with; breakthroughs the current DLCs do not offer are dropped */
+  const initialFilterModel = () => {
+    const model = session.filterModel;
+    const breakthroughs = model?.[BREAKTHROUGH_COLUMN];
+    if (!breakthroughs) return model;
+    return {
+      ...model,
+      [BREAKTHROUGH_COLUMN]: keepOffered(breakthroughs as BreakthroughFilterModel, pool.offered),
+    };
+  };
 
   const handleRowClicked = (event: RowClickedEvent<FinderRowData>) => {
     // The grid sees the click before React can stop it: links and buttons in a row
@@ -437,57 +493,65 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
     gridRef.current?.api?.setFilterModel(null);
   };
 
-  const mapLink = (layer: string) => ({
-    pathname: '/',
-    search: coordinateSearch(coordString, { [LAYER_PARAM]: layer }),
-  });
+  const mapLink = (layer: string) => mapUrl(coordString, layer);
+  /** The search counts as a filter, too */
+  const isFiltered = session.matches !== null;
 
   return (
     <div className="Finder">
-      <h1 className="visually-hidden">Landing site finder</h1>
+      <h1 className="visually-hidden">{t('Landing site finder')}</h1>
       <div className="finder-toolbar">
         <input
           type="search"
           className="finder-input"
-          placeholder="Search all columns…"
-          aria-label="Search all columns"
+          placeholder={t('Search all columns…')}
+          aria-label={t('Search all columns')}
           value={quickFilter}
           onChange={(e) => setQuickFilter(e.target.value)}
         />
         <button
           type="button"
-          className={`finder-reset${showWeights ? ' active' : ''}`}
+          className="btn"
           aria-expanded={showWeights}
           onClick={() => setShowWeights((v) => !v)}
         >
-          Match preferences
+          {t('Match preferences')}
         </button>
-        <button type="button" className="finder-reset" onClick={resetFilters}>
-          Reset filters
-        </button>
-        <Link
-          className="finder-reset"
-          to={mapLink('Finder')}
-          aria-disabled={!session.matches}
-          title={session.matches ? undefined : 'Set a filter first'}
-        >
-          Show results on map
-        </Link>
-        <span className="finder-hint">Use the filter icon in a column header to filter it</span>
+        {isFiltered ? (
+          <>
+            <button type="button" className="btn" onClick={resetFilters}>
+              {t('Reset filters')}
+            </button>
+            <Link className="btn" to={mapLink('Finder')}>
+              {t('Show results on map')}
+            </Link>
+          </>
+        ) : (
+          <span className="finder-hint">
+            {t('Use the filter icon in a column header to filter it')}
+          </span>
+        )}
         <span className="finder-count" aria-live="polite">
           {pathSearch.running && (
-            <>Searching breakthrough paths… {Math.round(pathSearch.progress * 100)}% · </>
+            <>
+              {t('Searching breakthrough paths… {n}%', {
+                n: Math.round(pathSearch.progress * 100),
+              })}{' '}
+              ·{' '}
+            </>
           )}
           {displayedCount !== null && (
             <>
-              {displayedCount.toLocaleString('en-US')} of {rowData.length.toLocaleString('en-US')}{' '}
-              sites
+              {t('{n} of {total} sites', {
+                n: t.number(displayedCount),
+                total: t.number(rowData.length),
+              })}
             </>
           )}
           {coordString && (
             <>
               {' '}
-              · selected <strong>{coordString}</strong>
+              · {t('selected')} <strong>{coordString}</strong>
             </>
           )}
         </span>
@@ -495,24 +559,31 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
       {showWeights && <ScoreWeights mapLink={mapLink('Score')} />}
       {!scores && !showWeights && (
         <p className="finder-note">
-          All match preferences are set to ignore, so the Match column is empty.
+          {t('All match preferences are set to ignore, so the Match column is empty.')}
         </p>
       )}
       <div className="container">
+        {/* DLCs and language change values and filter options of every row: start a new grid */}
         <AgGridReact
+          key={`${pool.key} ${t.lang}`}
           ref={gridRef}
           theme={gridTheme}
+          localeText={t.lang === 'de' ? deGrid : undefined}
           enableFilterHandlers
           rowData={rowData}
           columnDefs={columnDefs}
           getRowId={(params) => params.data.Coordinate}
+          rowClassRules={{
+            'is-selected': ({ data }) => data?.Coordinate === selectedRef.current,
+          }}
           quickFilterText={appliedQuickFilter}
           cacheQuickFilter
           tooltipShowDelay={150}
           tooltipHideDelay={30000}
           onGridReady={(e) => {
             setPathSearchSites(rowData.map((r) => [r.Coordinate, r.xxhashShuffleBreakThroughTech]));
-            if (session.filterModel) e.api.setFilterModel(session.filterModel);
+            const model = initialFilterModel();
+            if (model) e.api.setFilterModel(model);
           }}
           onFilterChanged={(e) => handleFilterChanged(e.api)}
           onModelUpdated={(e) => setDisplayedCount(e.api.getDisplayedRowCount() ?? null)}

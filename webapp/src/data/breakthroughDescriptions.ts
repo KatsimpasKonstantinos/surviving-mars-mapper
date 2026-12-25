@@ -1,13 +1,16 @@
-// What each breakthrough does, keyed by tech id (as in TechBreakthroughList).
+// What each breakthrough does, keyed by tech id (as in breakthroughPool.ts).
 //
 // Source: Surviving Mars Wiki, https://survivingmars.paradoxwikis.com/Breakthrough
-// (CC BY-NC-SA 3.0). Icon file names were stripped, obvious typos fixed and notes that
-// only apply to the original (pre-Relaunched) game left out.
+// (CC BY-NC-SA 3.0), except the DLC breakthroughs. Icon file names were stripped,
+// obvious typos fixed and notes that only apply to the original (pre-Relaunched) game
+// left out.
 //
 // Data-extraction/log2breakthroughs.py can regenerate this file from the game itself
 // (descriptions only, without the notes below).
 
-interface BreakthroughInfo {
+import { deBreakthroughs } from '../i18n/deBreakthroughs';
+
+export interface BreakthroughInfo {
   description: string;
   /** Extra details, shown smaller below the description */
   notes?: string[];
@@ -31,10 +34,6 @@ const BreakthroughDescriptions: Record<string, BreakthroughInfo> = {
       'Also applies to Drone Hub Extenders.',
       'Starts researched if the commander profile is Inventor.',
     ],
-  },
-  CaptureAsteroid: {
-    description:
-      'Landing an Asteroid Lander on an Asteroid captures it in orbit around Mars, which removes the time limit.',
   },
   CargobayOfHolding: { description: 'Reduces the cargo weight of resources by 50%.' },
   Cloning: {
@@ -197,6 +196,12 @@ const BreakthroughDescriptions: Record<string, BreakthroughInfo> = {
     description:
       "When a Colonist suffers a Sanity breakdown, they fall asleep and wake up after 6 hours with 70 Sanity. Colonists can't commit suicide or gain flaws due to a Sanity breakdown.",
   },
+  Replicator: {
+    description: 'New Spire: Replicator – makes Delicacies from nothing, but uses a lot of Power.',
+  },
+  RobotServiceProtocols: {
+    description: 'Robots can work in Service buildings and gain 100 Performance there.',
+  },
   ServiceBots: {
     description:
       'Non-medical Service building upgrade (Service Bots): the building no longer requires workers and operates at 100 Performance.',
@@ -248,6 +253,6 @@ const BreakthroughDescriptions: Record<string, BreakthroughInfo> = {
   },
 };
 
-export function getBreakthroughInfo(id: string): BreakthroughInfo | undefined {
-  return BreakthroughDescriptions[id];
+export function getBreakthroughInfo(id: string, lang: 'en' | 'de'): BreakthroughInfo | undefined {
+  return (lang === 'de' ? deBreakthroughs : BreakthroughDescriptions)[id];
 }

@@ -1,0 +1,175 @@
+@layer components {
+  .colony-finds {
+    container: finds / inline-size;
+
+    .show-all {
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--color-link);
+      font-size: 0.95rem;
+      cursor: pointer;
+
+      &:hover {
+        text-decoration: underline;
+        text-underline-offset: 3px;
+      }
+    }
+
+    .segmented {
+      margin-block-end: 12px;
+
+      button {
+        display: flex;
+        flex: 1;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        padding-block: 4px;
+        font-size: 0.9rem;
+      }
+
+      .deep-sign {
+        inline-size: 13px;
+        block-size: 13px;
+      }
+    }
+
+    .find-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px;
+
+      /* Below the map on smaller screens: two rows, or only one */
+      @container finds (width >= 600px) {
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+      }
+
+      @container finds (width >= 900px) {
+        grid-template-columns: repeat(13, minmax(0, 1fr));
+      }
+    }
+  }
+
+  /* The game's sign next to how many there are, and what it is below */
+  .find {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    align-content: flex-start;
+    justify-content: center;
+    gap: 4px 6px;
+    padding: 8px 3px 7px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: var(--hover);
+    color: var(--color-text);
+    cursor: pointer;
+    transition-property: opacity, background-color, border-color;
+    transition-duration: var(--transition-duration);
+
+    img {
+      inline-size: 32px;
+      block-size: 32px;
+      filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+      transition: scale 0.25s var(--ease-spring);
+    }
+
+    strong {
+      font-size: 1.3rem;
+      font-weight: normal;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    span {
+      flex-basis: 100%;
+      color: var(--color-text-secondary);
+      font-size: 0.8rem;
+      line-height: 1.15;
+      overflow-wrap: break-word;
+    }
+
+    &:hover:not(:disabled) {
+      border-color: var(--border-strong);
+
+      img {
+        scale: 1.12;
+      }
+    }
+
+    &[aria-pressed='true'] {
+      border-color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-primary) 16%, transparent);
+
+      span {
+        color: inherit;
+      }
+    }
+
+    &[data-faded]:not(:hover) {
+      opacity: 0.5;
+    }
+
+    &:disabled {
+      opacity: 0.3;
+      cursor: default;
+
+      img {
+        filter: grayscale(1);
+      }
+    }
+
+    /* All of them in one row */
+    @container finds (width >= 900px) {
+      column-gap: 4px;
+
+      img {
+        inline-size: 28px;
+        block-size: 28px;
+      }
+
+      strong {
+        font-size: 1.15rem;
+      }
+    }
+
+    /* A cold area is no find, but a part of the map: below the others, on one line */
+    @container finds (width < 600px) {
+      &:nth-child(13) {
+        grid-column: 1 / -1;
+        padding: 4px 10px;
+
+        img {
+          inline-size: 28px;
+          block-size: 28px;
+        }
+
+        strong {
+          font-size: 1.15rem;
+        }
+
+        span {
+          flex-basis: auto;
+          font-size: 0.9rem;
+        }
+      }
+    }
+  }
+
+  /* An arrow down: needs a deep scan */
+  .deep-sign {
+    position: relative;
+    border: 1.5px solid rgb(255 255 255);
+    border-radius: 50%;
+    background: rgb(150 20 30);
+
+    &::before {
+      content: '';
+      position: absolute;
+      inset: 28% 20% 18%;
+      background: rgb(255 255 255);
+      clip-path: polygon(0 0, 100% 0, 50% 100%);
+    }
+  }
+}

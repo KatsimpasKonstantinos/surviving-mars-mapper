@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { useTranslate } from '../../i18n';
 import type { FilterValue, ValueSetOption } from './valueSetFilterLogic';
 import './ValueSetFilter.css';
 
@@ -27,6 +28,7 @@ export default function CheckboxList({
   /** Extra controls above the list */
   children?: ReactNode;
 }) {
+  const t = useTranslate();
   const [search, setSearch] = useState('');
   const full = maxSelected !== undefined && selected.length >= maxSelected;
 
@@ -43,11 +45,13 @@ export default function CheckboxList({
     ? options.filter((o) => (o.label ?? String(o.value)).toLowerCase().includes(query))
     : options;
 
-  let footer = selected.length ? `${selected.length} selected` : 'Nothing selected = all';
+  let footer = selected.length
+    ? t('{n} selected', { n: selected.length })
+    : t('Nothing selected = all');
   if (maxSelected !== undefined) {
     footer = selected.length
-      ? `${selected.length} of ${maxSelected} selected`
-      : `Pick up to ${maxSelected}`;
+      ? t('{n} of {total} selected', { n: selected.length, total: maxSelected })
+      : t('Pick up to {n}', { n: maxSelected });
   }
 
   return (
@@ -56,8 +60,8 @@ export default function CheckboxList({
         <input
           type="search"
           className="vsf-search"
-          placeholder="Search…"
-          aria-label="Search filter values"
+          placeholder={t('Search…')}
+          aria-label={t('Search filter values')}
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           autoFocus
@@ -85,13 +89,13 @@ export default function CheckboxList({
             </li>
           );
         })}
-        {visible.length === 0 && <li className="vsf-empty">No matches</li>}
+        {visible.length === 0 && <li className="vsf-empty">{t('No matches')}</li>}
       </ul>
 
       <div className="vsf-footer">
         <span>{footer}</span>
         <button type="button" onClick={() => onChange([])} disabled={selected.length === 0}>
-          Clear
+          {t('Clear')}
         </button>
       </div>
     </div>

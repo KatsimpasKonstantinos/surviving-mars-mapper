@@ -25,7 +25,7 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 10px 16px;
+      gap: 10px 12px;
       font-size: 0.95rem;
       text-align: start;
     }
@@ -44,31 +44,6 @@
       &:focus {
         outline: none;
         border-color: var(--color-secondary);
-      }
-    }
-
-    .finder-reset {
-      display: inline-block;
-      padding: 6px 12px;
-      background: transparent;
-      color: var(--color-text);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-      font-size: 0.95rem;
-      cursor: pointer;
-      transition-property: background-color, border-color, color;
-      transition-duration: var(--transition-duration);
-
-      &:hover,
-      &.active {
-        background-color: var(--color-primary);
-        border-color: var(--color-primary);
-        color: white;
-      }
-
-      &[aria-disabled='true'] {
-        opacity: 0.4;
-        pointer-events: none;
       }
     }
 
@@ -164,6 +139,10 @@
         inline-size: calc(100% - 24px);
       }
 
+      .finder-input {
+        inline-size: 100%;
+      }
+
       .finder-hint {
         display: none;
       }
@@ -200,6 +179,21 @@
 }
 
 /* Unlayered on purpose: overrides AG Grid's (unlayered) theme CSS. */
-.Finder .ag-row {
-  cursor: pointer;
+.Finder {
+  .ag-row {
+    cursor: pointer;
+  }
+
+  /* Below the names of the columns, which are on the left */
+  .ag-cell {
+    text-align: start;
+  }
+
+  .ag-row.is-selected {
+    background-color: color-mix(in srgb, var(--color-secondary) 26%, var(--surface-solid));
+
+    .ag-cell[col-id='Coordinate'] {
+      box-shadow: inset 3px 0 var(--color-primary);
+    }
+  }
 }
