@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useTranslate } from '../../i18n';
 import './Clipboard.css';
 
 interface ClipboardProps {
@@ -13,7 +14,9 @@ const COPY_PATH =
 const LINK_PATH =
   'M10 14a4.5 4.5 0 0 0 6.36 0l3.18-3.18a4.5 4.5 0 0 0-6.36-6.36L11.6 6.04M14 10a4.5 4.5 0 0 0-6.36 0l-3.18 3.18a4.5 4.5 0 0 0 6.36 6.36l1.58-1.58';
 
-function Clipboard({ copy, label = 'Copy to clipboard', icon = 'copy' }: ClipboardProps) {
+function Clipboard({ copy, label: customLabel, icon = 'copy' }: ClipboardProps) {
+  const t = useTranslate();
+  const label = customLabel ?? t('Copy to clipboard');
   const [isCopied, setIsCopied] = useState(false);
   const size = 22;
   const text = typeof copy === 'function' ? null : copy;
@@ -38,7 +41,7 @@ function Clipboard({ copy, label = 'Copy to clipboard', icon = 'copy' }: Clipboa
       className={`Clipboard-btn ${isCopied ? 'copied' : ''}`}
       onClick={handleCopy}
       aria-label={label}
-      title={isCopied ? 'Copied!' : label}
+      title={isCopied ? t('Copied!') : label}
       disabled={disabled}
     >
       {isCopied && (
@@ -70,7 +73,7 @@ function Clipboard({ copy, label = 'Copy to clipboard', icon = 'copy' }: Clipboa
         </svg>
       </div>
       <span className="visually-hidden" aria-live="polite">
-        {isCopied ? 'Copied' : ''}
+        {isCopied ? t('Copied') : ''}
       </span>
     </button>
   );

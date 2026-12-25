@@ -1,97 +1,92 @@
-import { useEffect, useEffectEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { useEffect, useEffectEvent, useLayoutEffect } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import type { coordinateString } from '../types';
-import { normalizeCoordinateInput } from '../helper';
-
-/* ---- Query parameters ---- */
-
-/** Selected landing site, e.g. `?c=12N45E` */
-export const COORD_PARAM = 'c';
-/** Picked breakthrough path, e.g. `?bt=SoylentGreen,HiveMind` */
-export const BREAKTHROUGH_PARAM = 'bt';
-/** Map heatmap layer, e.g. `?layer=Metals` */
-export const LAYER_PARAM = 'layer';
-/** Map view, `?view=2d` (3D otherwise) */
-export const VIEW_PARAM = 'view';
-/** Finder: open the match preferences right away */
-export const PREFS_PARAM = 'prefs';
-/** Compare: a shared list of sites, e.g. `?sites=12N45E,22N33W` */
-export const SITES_PARAM = 'sites';
-
-export function readCoordinateFromLocation(): coordinateString | null {
-  return normalizeCoordinateInput(new URLSearchParams(window.location.search).get(COORD_PARAM));
-}
-
-/** Builds a `?c=…` search string so links keep the selected site. */
-export function coordinateSearch(
-  coord: coordinateString | null,
-  extra?: Record<string, string>,
-): string {
-  const params = new URLSearchParams(extra);
-  if (coord) params.set(COORD_PARAM, coord);
-  const s = params.toString();
-  return s ? `?${s}` : '';
-}
-
-/** `?c=…&bt=A,B` for a site with a breakthrough path (or a single first pick) */
-export const breakthroughSearch = (coord: coordinateString, path: readonly string[]) =>
-  coordinateSearch(coord, path.length ? { [BREAKTHROUGH_PARAM]: path.join(',') } : undefined);
+import { getPool, showDlcs, toggleDlc } from '../data/dlc';
+import type { Dlc } from '../helper/breakthroughPool';
+import {
+  breakthroughUrl,
+  colonyUrl,
+  isSitePage,
+  mapUrl,
+  readDlcs,
+  readPath,
+  readPicks,
+  searchString,
+} from '../helper/urls';
 
 /** One query parameter as state; setting it replaces the history entry. Empty = removed. */
 export function useSearchParam(key: string): [string | null, (value: string | null) => void] {
-  const [params, setParams] = useSearchParams();
-  const set = (value: string | null) =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        if (value) next.set(key, value);
-        else next.delete(key);
-        return next;
-      },
-      { replace: true },
-    );
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const set = (value: string | null) => {
+    const next = new URLSearchParams(window.location.search);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    void navigate({ search: searchString(next) }, { replace: true });
+  };
   return [params.get(key), set];
 }
 
 /**
- * Keeps the selected coordinate and the URL in sync:
+ * Keeps the selected coordinate and the address in sync on the pages that show one site
+ * (both maps and breakthroughs):
  * - state → URL: debounced `replaceState`, so dragging across the 2D map does not
  *   flood the history (Safari throttles more than 100 updates per 30 s).
- * - URL → state: whenever `?c=` changes, whether by a link, back/forward or a typed URL.
- *   So any link to `?c=…` selects that site; no extra click handler needed.
+ * - URL → state: whenever the site in the address changes, whether by a link, back/forward
+ *   or a typed URL. So any link to a site selects it; no extra click handler needed.
  */
 export function useCoordinateUrlSync(
   coord: coordinateString | null,
   setCoord: (c: coordinateString | null) => void,
 ) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const urlCoord = searchParams.get(COORD_PARAM);
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const { page, rawSite, site } = readPath(pathname);
 
   useEffect(() => {
-    if (urlCoord === coord || (!urlCoord && !coord)) return;
+    if (!isSitePage(page) || rawSite === coord) return;
     const id = window.setTimeout(() => {
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev);
-          // A breakthrough path only makes sense for the site it was picked on.
-          if (normalizeCoordinateInput(prev.get(COORD_PARAM)) !== coord) {
-            next.delete(BREAKTHROUGH_PARAM);
-          }
-          if (coord) next.set(COORD_PARAM, coord);
-          else next.delete(COORD_PARAM);
-          return next;
-        },
-        { replace: true },
-      );
+      const picks = site === coord ? readPicks(readPath(pathname).rest) : [];
+      // Picks only make sense for the site they were made on; map layer and view stay
+      const to =
+        page === 'breakthrough'
+          ? breakthroughUrl(coord, getPool(), picks)
+          : (page === 'colony' && coord ? colonyUrl(coord) : mapUrl(coord)) +
+            window.location.search;
+      void navigate(to, { replace: true });
     }, 300);
     return () => window.clearTimeout(id);
-  }, [coord, urlCoord, setSearchParams]);
+  }, [coord, page, rawSite, site, pathname, navigate]);
 
   // Only reacts to the URL changing; our own write above lands on the same value.
-  const adoptUrlCoord = useEffectEvent((fromUrl: coordinateString | null) => {
+  const adoptUrlSite = useEffectEvent((fromUrl: coordinateString | null) => {
     if (fromUrl && fromUrl !== coord) setCoord(fromUrl);
   });
   useEffect(() => {
-    adoptUrlCoord(normalizeCoordinateInput(urlCoord));
-  }, [urlCoord]);
+    adoptUrlSite(site);
+  }, [site]);
+}
+
+/**
+ * A breakthrough link shows the tree for the DLCs it was made with. The visitor's own
+ * setting stays as it is and is back on every other page.
+ */
+export function useDlcUrlSync() {
+  const { pathname, search } = useLocation();
+  const { page, site } = readPath(pathname);
+  const linked = page === 'breakthrough' && site ? readDlcs(search) : null;
+  useLayoutEffect(() => showDlcs(linked), [linked]);
+}
+
+/** Changes the visitor's DLCs, and the address where it names them */
+export function useToggleDlc() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  return (dlc: Dlc) => {
+    const pool = toggleDlc(dlc);
+    const { page, site, rest } = readPath(pathname);
+    if (page === 'breakthrough' && site) {
+      void navigate(breakthroughUrl(site, pool, readPicks(rest)), { replace: true });
+    }
+  };
 }

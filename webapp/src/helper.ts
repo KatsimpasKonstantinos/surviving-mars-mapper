@@ -1,4 +1,4 @@
-import type { coordinate, coordinateString } from './types';
+import type { coordinate, coordinateString, MapDataEntry } from './types';
 
 export const LAT_LIMIT = 70;
 export const LONG_LIMIT = 180;
@@ -76,3 +76,7 @@ export function offsetCoordinate(
   const long = ((((c.long + dLong + LONG_LIMIT) % span) + span) % span) - LONG_LIMIT;
   return coordinateTocoordinateString({ lat, long });
 }
+
+/** In the game's data, places without a name of their own are called "Colony Site" or nothing */
+export const placeName = ({ SiteName }: Pick<MapDataEntry, 'SiteName'>) =>
+  SiteName === 'Colony Site' ? '' : SiteName;

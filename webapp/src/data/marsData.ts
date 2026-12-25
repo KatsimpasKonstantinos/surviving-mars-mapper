@@ -9,7 +9,7 @@ interface Header {
   count: number;
   lat: [number, number];
   long: [number, number];
-  dicts: Record<'SiteName' | 'Topography' | 'MapTemplateID' | 'Breakthrough', string[]>;
+  dicts: Record<'SiteName' | 'Topography' | 'MapTemplateID', string[]>;
   columns: { name: string; type: string; offset: number }[];
 }
 
@@ -48,7 +48,7 @@ async function readWithProgress(
   return bytes;
 }
 
-async function gunzipIfNeeded(bytes: Uint8Array): Promise<ArrayBuffer> {
+export async function gunzipIfNeeded(bytes: Uint8Array): Promise<ArrayBuffer> {
   // Some servers transparently decode .gz payloads; only decompress when the gzip magic is present.
   if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) {
     const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
@@ -81,7 +81,7 @@ function decode(buffer: ArrayBuffer): MapData {
   }
   if (!hashes) throw new Error('mars_data.bin: no Hash column');
 
-  // Column arrays read once here: 50,901 entries × 22 fields is the hot loop of startup.
+  // Column arrays read once here: 50,901 entries × 21 fields is the hot loop of startup.
   const {
     SiteName,
     Topography,
@@ -103,9 +103,6 @@ function decode(buffer: ArrayBuffer): MapData {
     DustStorm,
     Meteor,
     ColdWave,
-    Breakthrough0,
-    Breakthrough1,
-    Breakthrough2,
   } = cols;
   const { dicts } = header;
   const [latMin, latMax] = header.lat;
@@ -137,11 +134,6 @@ function decode(buffer: ArrayBuffer): MapData {
         Meteor: Meteor[i],
         ColdWave: ColdWave[i],
         xxhashShuffleBreakThroughTech: hashes[i].toString(),
-        FirstBreakthroughs: [
-          dicts.Breakthrough[Breakthrough0[i]],
-          dicts.Breakthrough[Breakthrough1[i]],
-          dicts.Breakthrough[Breakthrough2[i]],
-        ],
       };
       data[coordinateTocoordinateString({ lat, long })] = entry;
     }

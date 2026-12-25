@@ -51,7 +51,7 @@
       opacity: 0;
       scale: 0.5;
       rotate: -45deg;
-      color: rgb(10 185 112);
+      color: light-dark(rgb(4 120 87), rgb(10 185 112));
     }
 
     &.copied {

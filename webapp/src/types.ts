@@ -32,9 +32,8 @@ export interface MapDataEntry {
 
   MapTemplateID: string;
 
+  /** Seed of the breakthrough shuffle (see firstBreakthroughs() in data/dlc.ts) */
   xxhashShuffleBreakThroughTech: string;
-  /** The three breakthroughs offered at the first choice (precomputed from the seed). */
-  FirstBreakthroughs: string[];
 }
 
 export type MapData = Record<string, MapDataEntry>;

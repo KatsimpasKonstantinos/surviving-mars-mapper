@@ -1,5 +1,6 @@
 import type { DoesFilterPassParams } from 'ag-grid-community';
 import { sitesWithPath } from '../../data/breakthroughPaths';
+import { firstBreakthroughs } from '../../data/dlc';
 import type { MapDataEntry } from '../../types';
 
 export interface BreakthroughFilterModel {
@@ -22,6 +23,15 @@ export function breakthroughGoal(model: BreakthroughFilterModel | null): Breakth
   };
 }
 
+/** Drops breakthroughs that are not on offer (anymore), e.g. after the DLCs changed */
+export function keepOffered(
+  model: BreakthroughFilterModel,
+  offered: ReadonlySet<string>,
+): BreakthroughFilterModel | null {
+  const values = model.values.filter((t) => offered.has(t));
+  return values.length ? { ...model, values } : null;
+}
+
 /**
  * Breakthrough filter: sites with a pick path that gets every selected breakthrough
  * within maxChoices choices. One breakthrough at the first choice is just the
@@ -35,6 +45,7 @@ export function breakthroughDoesFilterPass({
   const goal = breakthroughGoal(model);
   if (!goal) return true;
   const site = node.data as MapDataEntry & { Coordinate: string };
-  if (goal.maxChoices === 1) return site.FirstBreakthroughs.includes(goal.techs[0]);
+  if (goal.maxChoices === 1)
+    return firstBreakthroughs(site.xxhashShuffleBreakThroughTech).includes(goal.techs[0]);
   return sitesWithPath(goal.techs, goal.maxChoices)?.has(site.Coordinate) ?? false;
 }

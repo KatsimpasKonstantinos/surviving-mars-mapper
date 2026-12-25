@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import Tooltip from './Tooltip';
 import { getBreakthroughInfo } from '../data/breakthroughDescriptions';
-import { formatBreakthroughName } from '../helper/BreakthroughTiers';
+import { useTranslate } from '../i18n';
 
 interface BreakthroughTooltipProps {
   id: string;
@@ -16,11 +16,12 @@ export default function BreakthroughTooltip({
   children,
   showWithoutDescription = false,
 }: BreakthroughTooltipProps) {
-  const info = getBreakthroughInfo(id);
+  const t = useTranslate();
+  const info = getBreakthroughInfo(id, t.lang);
   const content =
     info || showWithoutDescription ? (
       <>
-        <strong className="tooltip-title">{formatBreakthroughName(id)}</strong>
+        <strong className="tooltip-title">{t.tech(id)}</strong>
         {info && <p className="tooltip-text">{info.description}</p>}
         {info?.notes && (
           <ul className="tooltip-notes">

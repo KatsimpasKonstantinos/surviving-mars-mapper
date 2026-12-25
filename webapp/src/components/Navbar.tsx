@@ -1,9 +1,12 @@
 import { useEffect, useState, useRef } from 'react';
-import { Link, NavLink } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import DarkModeToggle from './DarkModeToggle';
-import DownloadPopup from './DownloadPopup';
+import { useTranslate } from '../i18n';
+import DlcSelector from './DlcSelector';
+import LanguageToggle from './LanguageToggle';
 import type { coordinateString } from '../types';
-import { coordinateSearch } from '../hooks/useUrlSync';
+import { breakthroughUrl, mapUrl, readPath } from '../helper/urls';
+import { usePool } from '../data/dlc';
 import { useCompareSites } from '../data/compare';
 import { readStorage, writeStorage } from '../data/store';
 import { useDismiss } from '../hooks/useDismiss';
@@ -12,35 +15,40 @@ import './Navbar.css';
 /** Also read by the inline script in index.html, to apply the theme before first paint */
 const THEME_KEY = 'theme';
 
-const NAV_ITEMS = [
-  { path: '/', label: 'Map' },
-  { path: '/finder', label: 'Finder' },
-  { path: '/compare', label: 'Compare' },
-  { path: '/breakthrough', label: 'Breakthrough' },
-  { path: '/faq', label: 'FAQ' },
-];
-
 interface NavbarProps {
   coordString: coordinateString | null;
 }
 
 function Navbar({ coordString }: NavbarProps) {
-  // Links carry the selected site along, so switching pages keeps it in the URL.
-  const search = coordinateSearch(coordString);
+  const t = useTranslate();
+  const pool = usePool();
+  const { page } = readPath(useLocation().pathname);
+  // The colony map is a part of the map page
+  const currentPage = page === 'colony' ? 'map' : page;
+  // The pages about one site open with the selected one
+  const navItems = [
+    { page: 'map', to: mapUrl(coordString), label: 'Map' },
+    { page: 'finder', to: '/finder', label: 'Finder' },
+    { page: 'compare', to: '/compare', label: 'Compare' },
+    { page: 'breakthrough', to: breakthroughUrl(coordString, pool), label: 'Breakthroughs' },
+    { page: 'faq', to: '/faq', label: 'FAQ' },
+  ] as const;
   const compareCount = useCompareSites().length;
   const [isLightMode, setIsLightMode] = useState(() => readStorage(THEME_KEY) === 'light');
 
-  const [downloadPopupVisible, setDownloadPopupVisible] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
-  const dropdownRef = useRef<HTMLDivElement | null>(null);
   const navRef = useRef<HTMLElement | null>(null);
-  useDismiss(dropdownRef, downloadPopupVisible, () => setDownloadPopupVisible(false));
   useDismiss(navRef, isMobileMenuOpen, () => setIsMobileMenuOpen(false));
 
   useEffect(() => {
-    document.documentElement.classList.toggle('light', isLightMode);
+    const root = document.documentElement;
+    root.classList.toggle('light', isLightMode);
     writeStorage(THEME_KEY, isLightMode ? 'light' : 'dark');
+    // Browsers on phones colour their own bar like this
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', getComputedStyle(root).backgroundColor);
   }, [isLightMode]);
 
   const closeMobileMenu = () => setIsMobileMenuOpen(false);
@@ -49,14 +57,16 @@ function Navbar({ coordString }: NavbarProps) {
     <header className="navbar-wrapper">
       <nav className="navbar" ref={navRef}>
         <div className="navbar-header">
-          <Link to={{ pathname: '/', search }} className="navbar-logo" onClick={closeMobileMenu}>
+          <Link to={mapUrl(coordString)} className="navbar-logo" onClick={closeMobileMenu}>
             <span className="navbar-title">Surviving Mars Mapper</span>
           </Link>
+
+          <DlcSelector onOpen={closeMobileMenu} />
 
           <button
             className="hamburger-btn"
             onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-            aria-label="Toggle navigation menu"
+            aria-label={t('Toggle navigation menu')}
             aria-expanded={isMobileMenuOpen}
             aria-controls="navbar-menu"
           >
@@ -67,34 +77,22 @@ function Navbar({ coordString }: NavbarProps) {
         </div>
 
         <div id="navbar-menu" className={`right-section ${isMobileMenuOpen ? 'open' : ''}`}>
-          {NAV_ITEMS.map(({ path, label }) => (
-            <NavLink
-              key={path}
-              to={{ pathname: path, search }}
-              className={({ isActive }) => `nav-button ${isActive ? 'active' : ''}`}
-              end={path === '/'}
+          {navItems.map(({ page, to, label }) => (
+            <Link
+              key={page}
+              to={to}
+              className={`nav-button ${page === currentPage ? 'active' : ''}`}
+              aria-current={page === currentPage ? 'page' : undefined}
               onClick={closeMobileMenu}
             >
-              {label}
-              {path === '/compare' && compareCount > 0 && (
-                <span className="nav-badge" aria-label={`${compareCount} pinned`}>
+              {t(label)}
+              {page === 'compare' && compareCount > 0 && (
+                <span className="nav-badge" aria-label={t('{n} pinned', { n: compareCount })}>
                   {compareCount}
                 </span>
               )}
-            </NavLink>
+            </Link>
           ))}
-
-          <div className="dropdown-container" ref={dropdownRef}>
-            <button
-              onClick={() => setDownloadPopupVisible(!downloadPopupVisible)}
-              aria-expanded={downloadPopupVisible}
-              aria-haspopup="true"
-              className="nav-button"
-            >
-              Download
-            </button>
-            {downloadPopupVisible && <DownloadPopup />}
-          </div>
 
           <a
             className="nav-button"
@@ -103,23 +101,13 @@ function Navbar({ coordString }: NavbarProps) {
             rel="noopener noreferrer"
             onClick={closeMobileMenu}
           >
-            Other Projects
+            {t('Other Projects')}
           </a>
 
-          <a
-            href="https://github.com/KatsimpasKonstantinos/surviving-mars-mapper"
-            className="github-icon"
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="View Surviving Mars Mapper source code on GitHub"
-            title="View Source Code"
-          >
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor">
-              <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
-            </svg>
-          </a>
-
-          <DarkModeToggle checked={isLightMode} onChange={() => setIsLightMode(!isLightMode)} />
+          <div className="navbar-settings">
+            <LanguageToggle />
+            <DarkModeToggle checked={isLightMode} onChange={() => setIsLightMode(!isLightMode)} />
+          </div>
         </div>
       </nav>
     </header>

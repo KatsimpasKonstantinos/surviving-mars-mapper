@@ -33,7 +33,6 @@ const site = (overrides: Partial<MapDataEntry>): MapDataEntry => ({
   ColdWave: 0,
   MapTemplateID: '',
   xxhashShuffleBreakThroughTech: '0',
-  FirstBreakthroughs: [],
   ...overrides,
 });
 

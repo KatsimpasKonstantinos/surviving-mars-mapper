@@ -1,3 +1,4 @@
+import type { Text } from '../i18n/de';
 import type { MapData, MapDataEntry } from '../types';
 import { RESOURCES, TERRAIN_ORDER, THREATS, type BarAttribute } from './attributes';
 import { COLORMAPS } from './colormaps';
@@ -19,7 +20,7 @@ type LayerGroup = 'Terrain' | 'Threats' | 'Resources' | 'Custom';
 export const LAYER_GROUPS: LayerGroup[] = ['Terrain', 'Threats', 'Resources', 'Custom'];
 
 interface LayerBase {
-  label: string;
+  label: Text;
   group: LayerGroup;
 }
 
@@ -34,7 +35,7 @@ interface ScaleLayer extends LayerBase {
 
 interface CategoryLayer extends LayerBase {
   kind: 'categories';
-  categories: { label: string; color: string }[];
+  categories: { label: Text; color: string }[];
   category: (entry: MapDataEntry) => string;
 }
 
@@ -47,7 +48,7 @@ interface ComputedLayer extends LayerBase {
 export type Layer = ScaleLayer | CategoryLayer | ComputedLayer;
 
 const scale = (
-  label: string,
+  label: Text,
   group: LayerGroup,
   stops: string[],
   value: ScaleLayer['value'],
@@ -59,7 +60,7 @@ const barLayer = (a: BarAttribute): [string, ScaleLayer] => [
   scale(a.label, a.kind === 'threat' ? 'Threats' : 'Resources', COLORMAPS[a.raw], (e) => e[a.raw]),
 ];
 
-/** Keys are the `layer` URL parameter values (kept from the image-based heatmaps). */
+/** The keys, as slugs, are the `layer` values in the address (`?layer=dust-devils`). */
 export const LAYERS: Record<string, Layer> = {
   Altitude: scale('Altitude', 'Terrain', COLORMAPS.Altitude, (e) => e.Altitude, ' m'),
   Temperature: scale('Temperature', 'Terrain', COLORMAPS.Temperature, (e) => e.Temperature, '°C'),

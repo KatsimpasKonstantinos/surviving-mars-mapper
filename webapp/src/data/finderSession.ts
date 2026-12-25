@@ -15,3 +15,6 @@ export const EMPTY_FINDER_SESSION: FinderSession = {
   quickFilter: '',
   matches: null,
 };
+
+/** Link state that opens the Finder with the match preferences unfolded */
+export const OPEN_PREFERENCES = { openPreferences: true };

@@ -3,7 +3,8 @@
     display: flex;
     flex-direction: column;
     inline-size: 100%;
-    overflow: hidden;
+    /* Not `hidden`: that would keep the map from sticking */
+    overflow: clip;
     font-size: 1rem;
 
     .main-container {
@@ -39,6 +40,12 @@
       align-items: flex-start;
       flex-grow: 1;
       min-inline-size: 0;
+
+      /* Stays in view next to the longer list of the colony map */
+      @media (width > 1200px) {
+        position: sticky;
+        inset-block-start: 88px;
+      }
     }
 
     .card {
@@ -89,7 +96,7 @@
         }
 
         &.hasColonyName {
-          color: var(--color-secondary);
+          color: var(--color-link);
         }
       }
     }
@@ -115,16 +122,12 @@
       z-index: 1;
       flex-shrink: 0;
       inline-size: 128px;
-      aspect-ratio: 16 / 9;
-      object-fit: cover;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
       transform-origin: top left;
       transition:
         scale 0.2s ease,
         box-shadow 0.2s ease;
 
-      &:hover {
+      &:is(a):hover {
         scale: 2.6;
         box-shadow: var(--shadow-card);
       }
@@ -144,8 +147,11 @@
       .coordinate-input {
         inline-size: 100%;
         block-size: var(--field-height);
-        padding-inline-end: 98px;
         font-size: 1.15rem;
+      }
+
+      &:has(.coordinate-actions) .coordinate-input {
+        padding-inline-end: 98px;
       }
 
       .coordinate-actions {
@@ -289,7 +295,7 @@
         }
 
         &:hover {
-          color: var(--color-secondary);
+          color: var(--color-link);
 
           img {
             scale: 1.08;
@@ -349,6 +355,16 @@
         max-inline-size: none;
       }
 
+      /* Right below the map they belong to */
+      .colony-versions,
+      .colony-finds {
+        order: -1;
+      }
+
+      .colony-finds {
+        grid-column: 1 / -1;
+      }
+
       /* Show the map first on small screens: it is how a site gets picked. */
       .map-section {
         order: -1;
@@ -359,6 +375,44 @@
     @media (width <= 600px) {
       .main-container {
         padding: 12px;
+      }
+
+      .Map-container {
+        padding: 10px;
+      }
+
+      .location-card h1:not(.long-name) {
+        font-size: 1.25rem;
+      }
+
+      /* Stays in view while the finds are chosen below it, and on the way back from there */
+      @media (height >= 640px) {
+        .map-section:has(.in-colony, .is-moving) {
+          position: sticky;
+          inset-block-start: 71px;
+        }
+      }
+    }
+
+    @media (600px < width <= 1200px) {
+      /* The highest one next to both of the others */
+      .analysis-card {
+        grid-row: span 2;
+      }
+
+      /* Wide and flat, with the depth next to the title */
+      .colony-finds {
+        order: -2;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+
+        .card-header {
+          justify-content: flex-start;
+        }
+
+        .find-grid {
+          grid-column: 1 / -1;
+        }
       }
     }
   }

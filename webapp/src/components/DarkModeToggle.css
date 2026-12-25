@@ -1,7 +1,8 @@
 @layer components {
   .DarkModeToggle {
     position: relative;
-    display: inline-block;
+    display: block;
+    flex-shrink: 0;
     inline-size: 5rem;
     border-radius: 999px;
     font-size: 17px;
@@ -22,6 +23,7 @@
     }
 
     svg {
+      display: block;
       inline-size: 100%;
       block-size: auto;
     }

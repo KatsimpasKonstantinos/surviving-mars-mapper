@@ -26,7 +26,7 @@
     }
 
     &.pinned {
-      color: var(--color-secondary);
+      color: var(--color-link);
 
       rect:first-child {
         fill: color-mix(in srgb, var(--color-secondary) 25%, transparent);

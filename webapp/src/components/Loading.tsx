@@ -1,21 +1,24 @@
+import { useTranslate } from '../i18n';
+import type { Text } from '../i18n/de';
 import './Loading.css';
 
 interface LoadingProps {
   /** 0–100. Leave out for an indeterminate bar (e.g. while a page's code loads). */
   progress?: number;
-  messages?: string[];
+  messages?: Text[];
 }
 
 function Loading({ progress, messages = [] }: LoadingProps) {
+  const t = useTranslate();
   const indeterminate = progress === undefined;
-  let displayText = indeterminate ? 'Loading…' : `Loading map data... ${progress}%`;
+  let displayText = indeterminate ? t('Loading…') : t('Loading map data... {n}%', { n: progress });
 
   if (!indeterminate && messages.length > 0) {
     const messageIndex = Math.min(
       messages.length - 1,
       Math.floor((progress / 100) * messages.length),
     );
-    displayText = `${messages[messageIndex]} (${progress}%)`;
+    displayText = `${t(messages[messageIndex])} (${progress}%)`;
   }
 
   return (

@@ -1,5 +1,6 @@
 import type { coordinateString } from '../types';
 import { MAX_COMPARE, toggleCompareSite, useCompareSites } from '../data/compare';
+import { useTranslate } from '../i18n';
 import './CompareToggle.css';
 
 /** Pins / unpins a site for the Compare page. */
@@ -11,16 +12,17 @@ export default function CompareToggle({
   /** "icon" for tight spots (coordinate field, Finder rows), "chip" with a label */
   variant?: 'icon' | 'chip';
 }) {
+  const t = useTranslate();
   const sites = useCompareSites();
   const pinned = site !== null && sites.includes(site);
   const full = !pinned && sites.length >= MAX_COMPARE;
   const label = !site
-    ? 'Select a site to compare it'
+    ? t('Select a site to compare it')
     : pinned
-      ? 'Remove from comparison'
+      ? t('Remove from comparison')
       : full
-        ? `Comparison is full (${MAX_COMPARE} sites)`
-        : 'Add to comparison';
+        ? t('Comparison is full ({n} sites)', { n: MAX_COMPARE })
+        : t('Add to comparison');
 
   return (
     <button
@@ -41,7 +43,7 @@ export default function CompareToggle({
         <rect x="14" y="4" width="7" height="16" rx="1.5" />
         {pinned && <path className="check" d="m5 12 1.8 1.8L9 10.5" />}
       </svg>
-      {variant === 'chip' && <span>{pinned ? 'Pinned' : 'Compare'}</span>}
+      {variant === 'chip' && <span>{t(pinned ? 'Pinned' : 'Compare')}</span>}
     </button>
   );
 }

@@ -36,7 +36,7 @@
     margin-block-end: 4px;
     font-family: var(--font-subheading);
     font-size: 1.05rem;
-    color: var(--color-secondary);
+    color: var(--color-link);
   }
 
   .tooltip-text {

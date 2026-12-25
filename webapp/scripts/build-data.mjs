@@ -10,8 +10,6 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
-import { TechBreakthroughList } from '../src/helper/TechBreakthroughList.ts';
-import { computeBreakthroughTiers } from '../src/helper/BreakthroughTiers.ts';
 import { coordinateTocoordinateString, LAT_LIMIT, LONG_LIMIT } from '../src/helper.ts';
 import { RESOURCES, THREATS } from '../src/data/attributes.ts';
 
@@ -61,9 +59,6 @@ const columns = {
   Difficulty: new Uint16Array(COUNT),
   ...Object.fromEntries(BYTE_COLUMNS.map((n) => [n, new Uint8Array(COUNT)])),
   ...Object.fromEntries(DICT_COLUMNS.map((n) => [n, new Uint8Array(COUNT)])),
-  Breakthrough0: new Uint8Array(COUNT),
-  Breakthrough1: new Uint8Array(COUNT),
-  Breakthrough2: new Uint8Array(COUNT),
 };
 
 const dicts = Object.fromEntries(DICT_COLUMNS.map((n) => [n, ['']]));
@@ -96,20 +91,12 @@ for (let r = 1; r < lines.length; r++) {
   if (seen[i]) throw new Error(`Duplicate coordinate ${expectedCoords}`);
   seen[i] = 1;
 
-  const hash = BigInt(f[C.xxhashShuffleBreakThroughTech]);
-  columns.Hash[i] = hash;
+  columns.Hash[i] = BigInt(f[C.xxhashShuffleBreakThroughTech]);
   columns.Altitude[i] = checkedInt(f[C.Altitude], -32768, 32767, 'Altitude');
   columns.Temperature[i] = checkedInt(f[C.Temperature], -128, 127, 'Temperature');
   columns.Difficulty[i] = checkedInt(f[C.Difficulty], 0, 65535, 'Difficulty');
   for (const n of BYTE_COLUMNS) columns[n][i] = checkedInt(f[C[n]], 0, 255, n);
   for (const n of DICT_COLUMNS) columns[n][i] = dictIndex(n, f[C[n]].trim());
-
-  const [firstTier] = computeBreakthroughTiers(hash);
-  firstTier.forEach((tech, k) => {
-    const idx = TechBreakthroughList.indexOf(tech);
-    if (idx === -1) throw new Error(`Unknown breakthrough ${tech}`);
-    columns[`Breakthrough${k}`][i] = idx;
-  });
 }
 
 if (seen.some((v) => v === 0)) throw new Error('CSV does not cover the full coordinate grid');
@@ -135,7 +122,7 @@ for (let pass = 0; pass < 5; pass++) {
     count: COUNT,
     lat: [LAT_MIN, LAT_MAX],
     long: [LONG_MIN, LONG_MAX],
-    dicts: { ...dicts, Breakthrough: TechBreakthroughList },
+    dicts,
     columns: layout,
     byteLength: offset,
   };

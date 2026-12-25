@@ -43,7 +43,7 @@ export default function DarkModeToggle({ checked, onChange }: Props) {
 
         <g className="toggle-button">
           <circle cx="25" cy="25" r="18" fill="#ffffff" />
-          <circle className="toggle-sun" cx="25" cy="25" r="18" fill="#f9d71c" />
+          <circle className="toggle-sun" cx="25" cy="25" r="18" fill="#f0e81c" />
           <path
             className="toggle-moon"
             d="M28 17a8 8 0 1 0 0 16a10 10 0 1 1 0-16z"

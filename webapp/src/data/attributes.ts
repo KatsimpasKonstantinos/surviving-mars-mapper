@@ -1,3 +1,4 @@
+import type { Text } from '../i18n/de';
 import type { MapDataEntry } from '../types';
 
 /**
@@ -16,7 +17,7 @@ type BarsKey =
 type RawKey = 'DustDevils' | 'DustStorm' | 'Meteor' | 'ColdWave' | 'Metals' | 'Concrete' | 'Water';
 
 export interface BarAttribute {
-  label: string;
+  label: Text;
   kind: 'threat' | 'resource';
   /** 1–4 bars, as the game shows them */
   bars: BarsKey;

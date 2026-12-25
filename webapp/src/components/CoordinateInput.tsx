@@ -1,6 +1,7 @@
 import { useState, useId } from 'react';
 import type { coordinateString } from '../types';
 import { normalizeCoordinateInput } from '../helper';
+import { useTranslate } from '../i18n';
 import './CoordinateInput.css';
 
 interface CoordinateInputProps {
@@ -14,7 +15,8 @@ interface CoordinateInputProps {
  * commits the canonical form on Enter or blur. Remount it (via `key`) to reset
  * the draft when the selected coordinate changes elsewhere.
  */
-function CoordinateInput({ value, onCommit, placeholder = 'e.g. 12N45E' }: CoordinateInputProps) {
+function CoordinateInput({ value, onCommit, placeholder }: CoordinateInputProps) {
+  const t = useTranslate();
   const [draft, setDraft] = useState<string>(value ?? '');
   const [invalid, setInvalid] = useState(false);
   const hintId = useId();
@@ -43,10 +45,10 @@ function CoordinateInput({ value, onCommit, placeholder = 'e.g. 12N45E' }: Coord
         inputMode="text"
         autoComplete="off"
         spellCheck={false}
-        aria-label="Coordinate"
+        aria-label={t('Coordinate')}
         aria-invalid={invalid}
         aria-describedby={invalid ? hintId : undefined}
-        placeholder={placeholder}
+        placeholder={placeholder ?? t('e.g. 12N45E')}
         value={draft}
         onChange={(e) => {
           setDraft(e.target.value);
@@ -64,7 +66,7 @@ function CoordinateInput({ value, onCommit, placeholder = 'e.g. 12N45E' }: Coord
       />
       {invalid && (
         <span id={hintId} className="coordinate-hint" role="alert">
-          Use 0–70 N/S and 0–180 E/W, e.g. 12N45E
+          {t('Use 0–70 N/S and 0–180 E/W, e.g. 12N45E')}
         </span>
       )}
     </span>

@@ -1,0 +1,52 @@
+@layer components {
+  .colony-stage {
+    position: absolute;
+    inset: 0 0 auto;
+    block-size: var(--colony-height);
+    /* The blue of the old map pictures */
+    background: radial-gradient(
+      circle at 50% 42%,
+      light-dark(rgb(86 160 206), rgb(30 104 152)),
+      light-dark(rgb(40 116 168), rgb(12 52 86)) 75%
+    );
+
+    /* On the way from and to the planet, it is only seen through the marker of the site */
+    .is-moving > & {
+      pointer-events: none;
+    }
+
+    /* Until the window has been drawn */
+    .is-moving.in-colony > & {
+      opacity: 0;
+    }
+  }
+
+  .colony-message {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    margin: 0;
+    color: #fff;
+  }
+
+  .colony-note {
+    position: absolute;
+    inset: auto auto 12px 12px;
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgb(8 12 22 / 0.72);
+    color: #fff;
+    font-size: 0.85rem;
+    pointer-events: none;
+    /* Not for landscapes that are there at once */
+    animation: colony-note-in 0.3s ease 0.8s both;
+  }
+
+  @keyframes colony-note-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
