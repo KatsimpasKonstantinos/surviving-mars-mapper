@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vite-plus/test';
 import { ALL_DLCS_POOL, DLCS, poolFor, POOLS } from '../src/helper/breakthroughPool';
+import { MAP_RULES, NO_RULES, ruleSet } from '../src/helper/mapRules';
 import {
   breakthroughUrl,
   colonyUrl,
@@ -9,8 +10,10 @@ import {
   readDlcs,
   readPath,
   readPicks,
+  readRules,
   slugify,
   upgradeUrl,
+  withRules,
 } from '../src/helper/urls';
 import { LAYERS } from '../src/data/layers';
 
@@ -23,7 +26,10 @@ describe('addresses', () => {
     expect(mapUrl('12N45E')).toBe('/12N45E');
     expect(mapUrl('12N45E', 'DustDevils')).toBe('/12N45E?layer=dust-devils');
     expect(compareUrl(['12N45E', '22N33W'])).toBe('/compare/12N45E/22N33W');
-    expect(colonyUrl('12N45E')).toBe('/colony/12N45E');
+    expect(colonyUrl('12N45E', NO_RULES)).toBe('/colony/12N45E');
+    expect(colonyUrl('12N45E', ruleSet(['Paradox', 'RoughTerrain']), '?view=2d')).toBe(
+      '/colony/12N45E?view=2d&rules=rough-terrain,paradox-interactive',
+    );
     expect(breakthroughUrl(null, NONE)).toBe('/breakthrough');
     expect(breakthroughUrl('12N45E', ALL_DLCS_POOL)).toBe('/breakthrough/12N45E?dlc=all');
     expect(breakthroughUrl('12N45E', poolFor(['alan']), ['HiveMind', 'ExtractorAI'])).toBe(
@@ -60,6 +66,17 @@ describe('addresses', () => {
       expect(keyFromSlug(key, keys)).toBe(key);
     }
     expect(keyFromSlug('nonsense', keys)).toBeNull();
+  });
+
+  test('the game rules of a colony map', () => {
+    for (const { id } of MAP_RULES) {
+      const { search } = parse(colonyUrl('12N45E', [id]));
+      expect(readRules(search)).toEqual([id]);
+    }
+    expect(readRules('')).toBe(NO_RULES);
+    expect(readRules('?rules=unknown,chaos-theory')).toEqual(['ChaosTheory']);
+    // The planet's map has none, but keeps the view
+    expect(withRules('?view=2d&rules=chaos-theory', NO_RULES)).toBe('?view=2d');
   });
 
   test('pages', () => {

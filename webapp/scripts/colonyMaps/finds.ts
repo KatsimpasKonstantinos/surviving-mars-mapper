@@ -1,25 +1,24 @@
 /**
- * Puts everything on a finished landscape, like OnGenerateLogic in RandomMapGenerator.lua.
+ * Finds a place for everything on a finished landscape, like OnGenerateLogic in
+ * RandomMapGenerator.lua. What comes after that is in src/helper/findDetails.ts.
  *
  * Nearly everything goes to a random free cell. First come the finds that belong to craters, plains
  * and rock formations, then clusters of surface deposits, then all others. Everything keeps others
  * away, so a single different cell would change all that follows.
  */
-import type { ColonyMap, Find } from '../../src/data/colonyMaps.ts';
-import { BraidRandom } from '../../src/helper/SurvivingMarsRNG.ts';
-import { mapEvents, siteSeed, stepStream } from '../../src/helper/mapGenerator.ts';
-import { gameHash, type RandomStream } from '../../src/helper/mapRandom.ts';
 import {
-  distances,
-  divide,
-  fillCircle,
-  mulDiv,
-  pickWeight,
-  repeatedWeight,
-  share,
-} from '../../src/helper/piecePlacement.ts';
-import type { coordinate, MapDataEntry } from '../../src/types.ts';
-import type { FullLandscape } from './decorations.ts';
+  COLD_AREAS,
+  MOST_ROOM,
+  planDeposits,
+  presetOf,
+  RESOURCES,
+  type AnomalyType,
+  type Bars,
+  type Layer,
+  type Range,
+  type Resource,
+  type Spots,
+} from '../../src/helper/findDetails.ts';
 import {
   CELL,
   CELLS,
@@ -30,48 +29,30 @@ import {
   rowOfCell,
   SIZE,
   type Place,
-} from './grids.ts';
-import { hexAt, hexX, hexY, turn, TURN } from './numbers.ts';
-import type { Feature, FullPiece } from './pieces.ts';
+} from '../../src/helper/mapCells.ts';
+import { siteSeed, stepStream } from '../../src/helper/mapGenerator.ts';
+import { turn } from '../../src/helper/mapNumbers.ts';
+import type { RandomStream } from '../../src/helper/mapRandom.ts';
 import {
-  DEFAULT_SPACING,
-  LAYERS,
-  RESOURCES,
-  type FeatureRule,
-  type Layer,
-  type Range,
-  type Resource,
-  type ResourceRules,
-  type Rules,
-  type Spacing,
-} from './rules.ts';
+  distances,
+  divide,
+  fillCircle,
+  mulDiv,
+  pickWeight,
+  share,
+} from '../../src/helper/piecePlacement.ts';
+import { BraidRandom } from '../../src/helper/SurvivingMarsRNG.ts';
+import type { coordinate } from '../../src/types.ts';
+import type { PlacedPiece } from './decorations.ts';
+import type { Feature } from './pieces.ts';
+import { DEFAULT_SPACING, LAYERS, type FeatureRule, type Rules, type Spacing } from './rules.ts';
 
-type Bars = Pick<MapDataEntry, 'MetalsBars' | 'ConcreteBars' | 'WaterBars' | 'ColdWaveBars'>;
-
-const LEVELS = ['VeryLow', 'Low', 'High', 'VeryHigh'];
-
-/** Up to two, by the bars for cold waves: chance in percent, radius in centimetres */
-const COLD: readonly { chance: number; radius: Range }[] = [
-  { chance: 10, radius: [25600, 51200] },
-  { chance: 40, radius: [25600, 51200] },
-  { chance: 70, radius: [51200, 76800] },
-  { chance: 100, radius: [76800, 102400] },
-];
-
-const ANOMALY_TYPES = ['Breakthrough', 'Event', 'FreeTech', 'TechUnlock'] as const;
-type AnomalyType = (typeof ANOMALY_TYPES)[number];
+const ANOMALY_TYPES: readonly AnomalyType[] = ['Breakthrough', 'Event', 'FreeTech', 'TechUnlock'];
 const isAnomaly = (type?: string): type is AnomalyType =>
   ANOMALY_TYPES.some((known) => known === type);
 
-/** Two of the five resources also lie on the surface, as rocks */
-const SURFACE_ROCKS: Partial<Record<string, Omit<Find, 'x' | 'y'>>> = {
-  Metals: { kind: 'SurfaceMetals', deep: false },
-  Polymers: { kind: 'SurfacePolymers', deep: false },
-};
-
 const BREAKTHROUGHS = 13;
-/** The game keeps these for planetary anomalies */
-const PLANETARY = 4;
+const MORE_BREAKTHROUGHS: Range = [2, 4];
 
 type SiteType = 'BeautyEffectDeposit' | 'ResearchEffectDeposit';
 const MOST_SITES: Record<SiteType, number> = { BeautyEffectDeposit: 6, ResearchEffectDeposit: 9 };
@@ -84,9 +65,7 @@ const CLUSTER = 20;
 const CLUSTER_SPACING = 56;
 /** Closer than this, two finds could share a hexagon */
 const CLOSEST = 2;
-/** Between the rocks of two surface deposits */
-const ROCK_MARGIN = 1;
-/** Nothing lies this close to the edge of open ground, in cells */
+/** Nothing should lie closer to the edge of open ground, in cells */
 const EDGE: Record<Layer, number> = { surf: 5, subs: 5, terr: 9 };
 
 /** A feature may have this many finds of a kind, by its radius in centimetres */
@@ -190,59 +169,58 @@ interface Zone {
   free: Uint16Array;
 }
 
-interface Deposit {
-  cell: number;
-  layer: Layer;
-  resource: Resource;
-}
-
-/** A counter for several sizes or depths */
-interface Quota {
-  count: number;
-  used: number;
-}
-const quota = (count: number): Quota => ({ count, used: 0 });
-const left = ({ count, used }: Quota) => Math.max(0, count - used);
-
-interface Plan {
-  rules: ResourceRules;
-  /** Sizes of the clusters that are still to come: big, small */
-  clusters: number[][];
-  needed: Record<Layer, number>;
-  concrete: Quota[];
-  underground: Quota[];
-  /** Surface deposits: small, medium, big */
-  sizes: Quota[];
-}
-
-const SIZE_TAGS = ['small', 'mid', 'big'];
 const sum = (numbers: readonly number[]) => numbers.reduce((total, n) => total + n, 0);
+
+const known = new WeakMap<Uint16Array, Map<number, Uint16Array>>();
+
+/** All cells of open ground that are at least this many cells away from its edge */
+function openFrom(open: Uint16Array, cells: number): Uint16Array {
+  const grids = known.get(open) ?? new Map<number, Uint16Array>();
+  known.set(open, grids);
+  const grid = grids.get(cells) ?? open.map((steps) => (steps >= cells ? 1 : 0));
+  grids.set(cells, grid);
+  return grid.slice();
+}
+
+export interface ColdArea {
+  cell: number;
+  /** In centimetres */
+  radius: number;
+}
+
+/** The game rules only change the level of cold waves (1 to 4), and with it these */
+export function placeColdAreas(
+  coord: coordinate,
+  coldWaves: number,
+  /** Cells to the edge of open ground, see openGround.ts */
+  open: Uint16Array,
+): ColdArea[] {
+  const random = stepStream(siteSeed(coord), 'PlaceColdAreas');
+  const { chance, radius: radii } = COLD_AREAS[coldWaves - 1];
+  const free = openFrom(open, 1);
+  const areas: ColdArea[] = [];
+  while (areas.length < 2 && random.chance(chance)) {
+    const [cell] = pick(free, random.next(), 1, 0);
+    if (cell === undefined) break;
+    const radius = random.range(...radii);
+    clear(free, cell, divide(radii[1], CELL) + divide(radius, CELL));
+    areas.push({ cell, radius });
+  }
+  return areas;
+}
 
 export function placeFinds(
   coord: coordinate,
   bars: Bars,
-  /** Cells to the edge of open ground, see openGround.ts */
+  coldAreas: readonly ColdArea[],
+  /** The sponsor Paradox gets some more */
+  moreBreakthroughs: boolean,
   open: Uint16Array,
-  { pieces, counts, orientation }: FullLandscape,
-  /** The styles of rock on this map */
-  styles: readonly string[],
-  allPieces: readonly FullPiece[],
+  pieces: readonly PlacedPiece[],
   { resources, features: featureRules }: Rules,
-): Omit<ColonyMap, 'chance'> {
+): Spots {
   const seed = siteSeed(coord);
   const stream = (step: string) => stepStream(seed, step);
-  const finds: Find[] = [];
-  const coldAreas: ColonyMap['coldAreas'] = [];
-  const add = (x: number, y: number, find: Omit<Find, 'x' | 'y'>) =>
-    finds.push({ x: x / 100, y: y / 100, ...find });
-  /** Most finds move to the middle of a hexagon in the end */
-  const addToHexagon = (cell: number, find: Omit<Find, 'x' | 'y'>) => {
-    const { x, y } = placeOf(cell);
-    const hex = hexAt(x, y);
-    add(hexX(hex), hexY(hex), find);
-  };
-  const openFrom = (cells: number) => open.map((steps) => (steps >= cells ? 1 : 0));
-
   const features: Feature[] = pieces.flatMap(({ piece, x, y, angle }) =>
     piece.features.flatMap((feature) => {
       const [dx, dy] = turn(feature.x, feature.y, angle);
@@ -253,49 +231,11 @@ export function placeFinds(
     }),
   );
 
-  /* Cold areas. They are features, too, with half their radius. */
-  {
-    const random = stream('PlaceColdAreas');
-    const { chance, radius: radii } = COLD[bars.ColdWaveBars - 1];
-    const free = openFrom(1);
-    for (let i = 0; i < 2 && random.chance(chance); i++) {
-      const [cell] = pick(free, random.next(), 1, 0);
-      if (cell === undefined) break;
-      const radius = random.range(...radii);
-      clear(free, cell, divide(radii[1], CELL) + divide(radius, CELL));
-      const place = placeOf(cell);
-      coldAreas.push({ x: place.x / 100, y: place.y / 100, radius: divide(radius, 100) });
-      features.push({ ...place, radius: mulDiv(radius, 50, 100), type: 'Cold Area' });
-    }
-  }
+  // Cold areas are features, too, with half their radius
+  for (const { cell, radius } of coldAreas)
+    features.push({ ...placeOf(cell), radius: mulDiv(radius, 50, 100), type: 'Cold Area' });
 
-  /* How much of everything */
-  const planned = stream('PlaceAnomalies');
-  const draw = (range: Range) => planned.range(...range);
-  const levelOf: Record<Resource, number> = {
-    Metals: bars.MetalsBars,
-    Concrete: bars.ConcreteBars,
-    PreciousMetals: bars.MetalsBars,
-    Polymers: 1,
-    Water: bars.WaterBars,
-  };
-  const plans = Object.fromEntries(
-    RESOURCES.map((resource): [Resource, Plan] => {
-      const rules = resources.get(`${resource}_${LEVELS[levelOf[resource] - 1]}`)!;
-      const clusters = rules.clusters.map(({ count, size }) =>
-        Array.from({ length: draw(count) }, () => draw(size)),
-      );
-      const surf = sum(clusters.flat());
-      const concrete = rules.concrete.map(({ count }) => quota(draw(count)));
-      const underground = rules.underground.map(({ count }) => quota(draw(count)));
-      const small = mulDiv(surf, rules.sizes[0], 100);
-      const medium = mulDiv(surf, rules.sizes[1] - rules.sizes[0], 100);
-      const total = (quotas: Quota[]) => sum(quotas.map(({ count }) => count));
-      const needed = { surf, subs: total(underground), terr: total(concrete) };
-      const sizes = [small, medium, surf - small - medium].map(quota);
-      return [resource, { rules, clusters, needed, concrete, underground, sizes }];
-    }),
-  ) as Record<Resource, Plan>;
+  const plans = planDeposits(seed, bars, resources);
 
   // The order of these draws matters, and so do the bonuses that nobody has
   const numbers = stream('FixPadTerrain');
@@ -308,7 +248,7 @@ export function placeFinds(
     Event: withoutBonus(5, 10),
     TechUnlock: numbers.range(17, 20),
     FreeTech: withoutBonus(7, 7),
-    Breakthrough: BREAKTHROUGHS,
+    Breakthrough: BREAKTHROUGHS + (moreBreakthroughs ? numbers.range(...MORE_BREAKTHROUGHS) : 0),
   } satisfies Record<AnomalyType, number>;
 
   /* Every kind has its own free cells */
@@ -316,19 +256,19 @@ export function placeFinds(
   const zoneOf = (layer: Layer, kind: Zone['kind']) =>
     zones.find((zone) => zone.layer === layer && zone.kind === kind)!;
   for (const resource of RESOURCES) {
-    const { rules, needed } = plans[resource];
+    const { spacing } = resources[presetOf(resource, bars)];
     for (const layer of LAYERS) {
-      const free = openFrom(EDGE[layer]);
-      if (needed[layer]) zones.push({ layer, kind: resource, spacing: rules.spacing, free });
+      const free = openFrom(open, EDGE[layer]);
+      if (plans[resource].needed[layer]) zones.push({ layer, kind: resource, spacing, free });
     }
   }
   zones.push(
-    { layer: 'subs', kind: 'Anomaly', spacing: DEFAULT_SPACING, free: openFrom(EDGE.subs) },
-    { layer: 'surf', kind: 'Site', spacing: DEFAULT_SPACING, free: openFrom(EDGE.surf) },
+    { layer: 'subs', kind: 'Anomaly', spacing: DEFAULT_SPACING, free: openFrom(open, EDGE.subs) },
+    { layer: 'surf', kind: 'Site', spacing: DEFAULT_SPACING, free: openFrom(open, EDGE.surf) },
   );
   const anomalyZone = zoneOf('subs', 'Anomaly');
   const siteZone = zoneOf('surf', 'Site');
-  const clusterZone = openFrom(EDGE.surf);
+  const clusterZone = openFrom(open, EDGE.surf);
   /** Nothing else comes too close to this cell from now on */
   const occupy = (cell: number, { layer, kind, spacing }: Zone) => {
     for (const zone of zones) {
@@ -342,12 +282,13 @@ export function placeFinds(
     }
   };
 
-  const deposits: Deposit[] = [];
+  const deposits: Spots['deposits'] = [];
   const countOf = (resource: Resource, layer?: Layer) =>
     deposits.filter((other) => other.resource === resource && (!layer || other.layer === layer))
       .length;
   const addDeposit = (cell: number, layer: Layer, resource: Resource) => {
-    deposits.push({ cell, layer, resource });
+    const room = layer === 'surf' ? Math.min(open[cell], MOST_ROOM) : MOST_ROOM;
+    deposits.push({ cell, layer, resource, room });
     occupy(cell, zoneOf(layer, resource));
   };
   const anomalies: Record<AnomalyType, number[]> = {
@@ -370,7 +311,7 @@ export function placeFinds(
   const clusters: number[] = [];
   /** Fills a cluster. How many deposits it got, or null if no more clusters are needed. */
   const addCluster = (random: RandomStream, cell: number, resource: Resource, most: number) => {
-    const { clusters: sizes, rules } = plans[resource];
+    const { clusters: sizes } = plans[resource];
     const kind = pickWeight(
       sizes.map(({ length }) => length),
       random.next(),
@@ -385,7 +326,8 @@ export function placeFinds(
     const { free } = zoneOf('surf', resource);
     const rows = addAround(free, 1, placeOf(cell), CLUSTER * CELL);
     const options = { above: 1, most: 2, rows };
-    const cells = pick(free, random.next(), count, rules.clusterSpacing, options);
+    const { clusterSpacing } = resources[presetOf(resource, bars)];
+    const cells = pick(free, random.next(), count, clusterSpacing, options);
     skip(random, count - cells.length);
     for (const place of cells) addDeposit(place, 'surf', resource);
     addAround(free, -1, placeOf(cell), CLUSTER * CELL);
@@ -552,117 +494,11 @@ export function placeFinds(
         addSite(cell, 'ResearchEffectDeposit');
   }
 
-  /* How deep, how much and how good, and the rocks of deposits on the surface */
-  {
-    const random = stream('PlaceAnomalies_PlaceDeposits');
-    const layouts = allPieces.filter(
-      ({ kind, style }) => kind === 'Deposit' && (style === 'any' || styles.includes(style)),
-    );
-    const largest = Math.max(...layouts.map(({ size }) => divide(size, 2)));
-    const near = mulDiv(2, largest, CELL) + ROCK_MARGIN;
-    const next = (quotas: Quota[]) => {
-      const index = pickWeight(quotas.map(left), random.next());
-      quotas[index].used++;
-      return index;
-    };
-    const grade = (weights: number[]) => pickWeight(weights, random.next()) + 1;
-
-    deposits.forEach(({ cell, layer, resource }, i) => {
-      const { rules, concrete, underground, sizes } = plans[resource];
-      if (layer === 'terr') {
-        const size = next(concrete);
-        const quality = grade(rules.concreteGrades);
-        const amount = random.range(...rules.concrete[size].amount);
-        addToHexagon(cell, { kind: 'Concrete', deep: false, amount, grade: quality });
-        return;
-      }
-      if (layer === 'subs') {
-        const depth = next(underground);
-        const amount = random.range(...rules.underground[depth].amount);
-        const quality = grade(rules.underground[depth].grades);
-        const kind = resource as 'Metals' | 'PreciousMetals' | 'Water';
-        addToHexagon(cell, { kind, deep: depth === 1, amount, grade: quality });
-        return;
-      }
-
-      const { x, y } = placeOf(cell);
-      const rock = SURFACE_ROCKS[resource]!;
-      // Only the deposits that come later count
-      const gaps = deposits.slice(i + 1).flatMap((other) => {
-        const [dx, dy] = [columnOf(other.cell) - x / CELL, rowOfCell(other.cell) - y / CELL];
-        const gap = Math.floor(Math.sqrt(dx ** 2 + dy ** 2)); // hypot may round
-        return other.layer === 'surf' && gap <= near ? [gap - ROCK_MARGIN] : [];
-      });
-      const room = Math.min(open[cell], ...gaps);
-      let layout: FullPiece | undefined;
-      if (room > 0) {
-        const tag = resource === 'Metals' ? 'metal' : 'polymer';
-        const fitting = layouts.filter(
-          ({ tags, size }) =>
-            ['deposit', tag, 'surf'].every((name) => tags.includes(name)) &&
-            2 * room * CELL >= size,
-        );
-        const weights = fitting.map(
-          (piece) =>
-            repeatedWeight(piece.weight, counts.get(piece) ?? 0) *
-            sum(sizes.filter((_, n) => piece.tags.includes(SIZE_TAGS[n])).map(left)),
-        );
-        layout = fitting[pickWeight(weights, random.next())];
-      }
-      if (!layout) {
-        random.next(); // Its amount
-        add(x, y, rock);
-        return;
-      }
-      const angle = random.range(0, TURN - 1) + orientation - layout.angle;
-      counts.set(layout, (counts.get(layout) ?? 0) + 1);
-      for (const [n, tag] of SIZE_TAGS.entries()) if (layout.tags.includes(tag)) sizes[n].used++;
-      for (const place of layout.surfaceRocks) {
-        random.next(); // Its amount
-        const [dx, dy] = turn(place.x, place.y, angle);
-        add(x + dx, y + dy, rock);
-      }
-    });
-  }
-  // Some pieces of the landscape bring rocks of their own
-  for (const { piece, x, y, angle } of pieces) {
-    for (const { resource, ...place } of piece.surfaceRocks) {
-      const rock = SURFACE_ROCKS[resource];
-      const [dx, dy] = turn(place.x, place.y, angle);
-      if (rock) add(x + dx, y + dy, rock);
-    }
-  }
-
-  /* How deep the anomalies are */
-  const removed = removedBreakthroughs(seed, anomalies.Breakthrough.length);
-  for (const [kind, deepChance] of [
-    ['Breakthrough', 50],
-    ['TechUnlock', 40],
-    ['FreeTech', 0],
-  ] as const) {
-    const random = stream(`PlaceAnomalies_Place${kind}Anomalies`);
-    anomalies[kind].forEach((cell, i) => {
-      const deep = random.chance(deepChance);
-      if (kind !== 'Breakthrough' || !removed.includes(i)) addToHexagon(cell, { kind, deep });
-    });
-  }
-  mapEvents(coord, anomalies.Event.length).forEach(({ deep }, i) =>
-    addToHexagon(anomalies.Event[i], { kind: 'Event', deep }),
-  );
-  for (const cell of sites.BeautyEffectDeposit) addToHexagon(cell, { kind: 'Vista', deep: false });
-  for (const cell of sites.ResearchEffectDeposit)
-    addToHexagon(cell, { kind: 'ResearchSite', deep: false });
-  return { finds, coldAreas };
-}
-
-/** When a colony starts, the game shuffles the breakthroughs and takes the last ones away */
-export function removedBreakthroughs(seed: bigint, count: number): number[] {
-  const order = Array.from({ length: count }, (_, i) => i);
-  let random = BraidRandom(gameHash(seed, 'ShuffleBreakThroughMarkers'));
-  for (let i = 0; i < count - 1; i++) {
-    random = BraidRandom(random);
-    const other = i + Number(BigInt.asUintN(64, random) % BigInt(count - i));
-    [order[i], order[other]] = [order[other], order[i]];
-  }
-  return order.slice(-PLANETARY);
+  return {
+    coldAreas: coldAreas.map(({ cell }) => cell),
+    deposits,
+    anomalies,
+    vistas: sites.BeautyEffectDeposit,
+    researchSites: sites.ResearchEffectDeposit,
+  };
 }

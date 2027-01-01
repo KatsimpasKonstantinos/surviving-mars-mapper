@@ -9,7 +9,12 @@ import { loadPieces, loadShapes, type PieceShape, type RockStyle } from '../data
 import { coordinateStringTocoordinate } from '../helper';
 import { buildGround, GROUND_POINTS, reduceGround } from '../helper/landscapeGround';
 import { paintGround } from '../helper/landscapePicture';
-import { findLandscapes, type Landscape } from '../helper/piecePlacement';
+import {
+  findLandscapes,
+  NORMAL_TERRAIN,
+  ROUGH_TERRAIN,
+  type Landscape,
+} from '../helper/piecePlacement';
 import type { coordinateString } from '../types';
 
 export interface LandscapeRequest {
@@ -17,6 +22,8 @@ export interface LandscapeRequest {
   site: coordinateString;
   altitude: number;
   template: string;
+  /** The game rule Rough Terrain */
+  isRough: boolean;
   /** Which of the site's landscapes, in the order of its colony maps */
   version: number;
 }
@@ -38,7 +45,12 @@ declare const self: DedicatedWorkerGlobalScope;
 
 let latest = 0;
 /** Of the last site, for its other maps: those that are built, and how to get the next one */
-let known: { site: string; built: Landscape[]; others: Generator<Landscape, void> } | null = null;
+let known: {
+  site: string;
+  isRough: boolean;
+  built: Landscape[];
+  others: Generator<Landscape, void>;
+} | null = null;
 
 /** Lets a newer request arrive between two long steps; whether there is one */
 async function isOutdated(id: number): Promise<boolean> {
@@ -50,16 +62,17 @@ const post = (message: LandscapeResponse, transfer: Transferable[] = []) =>
   self.postMessage(message, transfer);
 
 async function build(request: LandscapeRequest): Promise<BuiltLandscape | null> {
-  const { id, site, altitude, template, version } = request;
+  const { id, site, altitude, template, isRough, version } = request;
   // These are always needed
   const early = (['any', 'red', 'dark'] as const).map(loadShapes);
   const [base, list] = await Promise.all([loadTemplateData(template), loadPieces()]);
   if (await isOutdated(id)) return null;
 
-  if (known?.site !== site) {
+  if (known?.site !== site || known.isRough !== isRough) {
     const coord = coordinateStringTocoordinate(site)!;
-    const input = { coord, altitude, base: base.grids, list };
-    known = { site, built: [], others: findLandscapes(input) };
+    const terrain = isRough ? ROUGH_TERRAIN : NORMAL_TERRAIN;
+    const input = { coord, altitude, base: base.grids, list, terrain };
+    known = { site, isRough, built: [], others: findLandscapes(input) };
   }
   const { built, others } = known;
   while (built.length <= version) {

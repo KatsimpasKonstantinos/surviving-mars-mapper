@@ -1,15 +1,17 @@
 /** What the game wants to have on a map: numbers, sizes and distances, from its data files */
+import {
+  presetOf,
+  RESOURCES,
+  type DepositData,
+  type DepositNumbers,
+  type Layer,
+  type Range,
+} from '../../src/helper/findDetails.ts';
+import { CELL } from '../../src/helper/mapCells.ts';
 import { readPresets, type LuaValue } from './gameFiles.ts';
-import { CELL } from './grids.ts';
+import type { FullPiece } from './pieces.ts';
 
-export type Range = [from: number, to: number];
-/** On the surface, underground, or in the ground itself (concrete) */
-export type Layer = 'surf' | 'subs' | 'terr';
 export const LAYERS: readonly Layer[] = ['surf', 'subs', 'terr'];
-
-/** The game goes through them in this order */
-export const RESOURCES = ['Metals', 'Concrete', 'PreciousMetals', 'Polymers', 'Water'] as const;
-export type Resource = (typeof RESOURCES)[number];
 
 /** Distances to other finds in cells. Those to other kinds are the sum of both sides. */
 export interface Spacing {
@@ -21,26 +23,18 @@ export interface Spacing {
 /** Of anomalies, and of vistas and research sites */
 export const DEFAULT_SPACING: Spacing = { same: 25, layer: 4, other: 4 };
 
-export interface ResourceRules {
-  /** Metals and polymers lie in clusters, the big ones first: how many, and deposits in each */
-  clusters: { count: Range; size: Range }[];
+export interface ResourceRules extends DepositNumbers {
   spacing: Spacing;
   /** Between the deposits of a cluster, in cells */
   clusterSpacing: number;
-  /** Share of small deposits, and of small and medium ones, in percent */
-  sizes: Range;
-  /** Small, medium, large. Weights for grades from very low to very high. */
-  concrete: { count: Range; amount: Range }[];
-  concreteGrades: number[];
-  /** Shallow, deep */
-  underground: { count: Range; amount: Range; grades: number[] }[];
 }
 
 const GRADES = ['Very Low', 'Low', 'Average', 'High', 'Very High'];
 
-function readResourceRules(): Map<string, ResourceRules> {
+/** By the name of the preset */
+function readResourceRules(): Record<string, ResourceRules> {
   const presets = readPresets('Data/ResourcePreset.lua');
-  return new Map(
+  return Object.fromEntries(
     presets.map(({ values }) => {
       // The values that are missing in the file, from ResourcePreset.lua
       const range = (key: string, missing: Range = [0, 0]) => (values[key] ?? missing) as Range;
@@ -112,7 +106,7 @@ function readFeatureRules(): Map<string, FeatureRule[]> {
 }
 
 export interface Rules {
-  resources: Map<string, ResourceRules>;
+  resources: Record<string, ResourceRules>;
   features: Map<string, FeatureRule[]>;
 }
 
@@ -120,3 +114,30 @@ export const readRules = (): Rules => ({
   resources: readResourceRules(),
   features: readFeatureRules(),
 });
+
+/** The part of the game's data that the app needs to describe the finds */
+export function depositData({ resources }: Rules, pieces: readonly FullPiece[]): DepositData {
+  const levels = [1, 2, 3, 4].map((bars) => ({
+    MetalsBars: bars,
+    ConcreteBars: bars,
+    WaterBars: bars,
+  }));
+  const presets = new Set(RESOURCES.flatMap((name) => levels.map((bars) => presetOf(name, bars))));
+  return {
+    resources: Object.fromEntries(
+      [...presets].map((preset) => {
+        const { clusters, sizes, concrete, concreteGrades, underground } = resources[preset];
+        return [preset, { clusters, sizes, concrete, concreteGrades, underground }];
+      }),
+    ),
+    layouts: pieces
+      .filter(({ kind }) => kind === 'Deposit')
+      .map(({ tags, weight, size, angle, surfaceRocks }) => ({
+        tags,
+        weight,
+        size,
+        angle,
+        rocks: surfaceRocks.map(({ x, y }) => [x, y]),
+      })),
+  };
+}

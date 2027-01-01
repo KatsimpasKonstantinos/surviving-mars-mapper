@@ -8,7 +8,7 @@
     padding: 12px;
   }
 
-  /* Which map and how on the left, the heatmap picker on the right */
+  /* Which map and how on the left, the menu for heatmaps or game rules on the right */
   .controls-bar {
     position: relative;
     display: flex;
@@ -31,57 +31,6 @@
     }
   }
 
-  /* ---- Heatmap picker ---- */
-  .layer-picker {
-    position: relative;
-    margin-inline-start: auto;
-  }
-
-  .layer-button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 5px 10px 5px 12px;
-    background: transparent;
-    color: var(--color-text);
-    border: 1px solid var(--border-strong);
-    border-radius: 999px;
-    font-family: var(--font-subheading);
-    font-size: 1rem;
-    cursor: pointer;
-    transition-property: background-color, border-color;
-    transition-duration: var(--transition-duration);
-
-    &:hover,
-    &[aria-expanded='true'] {
-      background: var(--hover);
-    }
-
-    &.has-layer {
-      border-color: var(--color-primary);
-    }
-  }
-
-  .layer-icon,
-  .layer-chevron {
-    inline-size: 18px;
-    block-size: 18px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 2;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .layer-chevron {
-    color: var(--color-text-secondary);
-    transition: rotate var(--transition-duration) ease;
-
-    [aria-expanded='true'] > & {
-      rotate: 180deg;
-    }
-  }
-
   /* Colour sample of a scale, used in the button, the chips and nowhere else */
   .layer-swatch {
     flex-shrink: 0;
@@ -99,71 +48,6 @@
         transparent calc(50% + 1px)
       );
       box-shadow: inset 0 0 0 1px var(--color-text-secondary);
-    }
-  }
-
-  .layer-panel {
-    position: absolute;
-    inset-block-start: calc(100% + 8px);
-    inset-inline-end: 0;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    inline-size: max-content;
-    max-inline-size: min(440px, calc(100vw - 32px));
-    padding: 14px;
-    background: var(--surface-solid);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow-card);
-    text-align: start;
-    transition:
-      opacity 0.15s ease,
-      translate 0.15s ease;
-
-    @starting-style {
-      opacity: 0;
-      translate: 0 -6px;
-    }
-  }
-
-  .layer-group-label {
-    margin-block-end: 6px;
-    color: var(--color-text-secondary);
-    font-family: var(--font-subheading);
-    font-size: 0.8rem;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .layer-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
-
-  .layer-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 4px 11px 4px 8px;
-    background: var(--hover);
-    color: var(--color-text);
-    border: 1px solid transparent;
-    border-radius: 999px;
-    font-size: 0.95rem;
-    cursor: pointer;
-    transition-property: background-color, border-color;
-    transition-duration: var(--transition-duration);
-
-    &:hover {
-      border-color: var(--border-strong);
-    }
-
-    &.active {
-      border-color: var(--color-primary);
-      background: color-mix(in srgb, var(--color-primary) 14%, transparent);
     }
   }
 
@@ -490,26 +374,10 @@
         padding-inline: 10px;
       }
     }
-
-    /* Only the symbol or the colours; the name of a heatmap is right below the map */
-    .layer-button > span:not(.layer-swatch) {
-      display: none;
-    }
   }
 
   /* Narrow map: the heatmap bar moves below the map instead of covering it */
   @container map (width < 640px) {
-    /* The picker panel spans the whole controls row instead of hanging off the button */
-    .layer-picker {
-      position: static;
-    }
-
-    .layer-panel {
-      inset-inline: 0;
-      inline-size: auto;
-      max-inline-size: none;
-    }
-
     /* Rows: name + close · scale · opacity, each using the full width */
     .layer-bar {
       position: static;

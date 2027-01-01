@@ -50,6 +50,10 @@
     .finder-hint {
       color: var(--color-text-secondary);
       font-size: 0.85rem;
+
+      &.for-phones {
+        display: none;
+      }
     }
 
     .finder-count {
@@ -69,6 +73,45 @@
       scrollbar-color: var(--border-strong) transparent;
       border-radius: var(--radius);
       box-shadow: var(--shadow-card);
+    }
+
+    /* ---- Heading above several columns ---- */
+    .group-header {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 4px 1px 10px;
+      margin-inline-start: -10px;
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      background: none;
+      color: inherit;
+      font: inherit;
+      white-space: nowrap;
+      cursor: pointer;
+      transition-property: background-color, color;
+      transition-duration: var(--transition-duration);
+
+      &:hover {
+        background: var(--hover);
+        color: var(--color-text);
+      }
+
+      svg {
+        flex-shrink: 0;
+        inline-size: 16px;
+        block-size: 16px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 2.5;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        transition: rotate var(--transition-duration) ease;
+      }
+
+      &[aria-expanded='true'] svg {
+        rotate: 180deg;
+      }
     }
 
     /* ---- Cell renderers ---- */
@@ -145,6 +188,10 @@
 
       .finder-hint {
         display: none;
+
+        &.for-phones {
+          display: inline;
+        }
       }
 
       .finder-count {

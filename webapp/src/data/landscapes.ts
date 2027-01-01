@@ -10,7 +10,7 @@ export type SiteLandscape = Omit<LandscapeRequest, 'id'>;
 
 /** The finished landscapes of sites, built in a Web Worker */
 
-/** Kept for going back to a site or to another of its maps */
+/** Kept for going back to a site or to another of its maps, also with other game rules */
 const CACHE_SIZE = 4;
 
 let worker: Worker | null = null;
@@ -48,7 +48,7 @@ function ask(request: LandscapeRequest): Promise<LandscapeResponse> {
 
 /** null if another landscape was asked for in the meantime */
 export async function loadLandscape(site: SiteLandscape): Promise<BuiltLandscape | null> {
-  const key = `${site.site} ${site.version}`;
+  const key = [site.site, site.isRough, site.version].join();
   const known = results.get(key);
   if (known) return known;
   const { result, error } = await ask({ ...site, id: ++lastId });

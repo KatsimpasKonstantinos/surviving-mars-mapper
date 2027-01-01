@@ -3,9 +3,9 @@
  * it: mountains, craters, decorations, and the rocks of deposits.
  */
 import { Buffer } from 'node:buffer';
+import { TURN } from '../../src/helper/mapNumbers.ts';
 import { Pack, Point, readTable, type Saved, type SavedTable } from './gameFiles.ts';
 import { findBlockingRocks } from './rockShapes.ts';
-import { TURN } from './numbers.ts';
 
 /** Something on a piece; places are in centimetres from its middle */
 interface OnPiece {

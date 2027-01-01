@@ -1,8 +1,8 @@
 /** Puts all pieces onto the base map, metre by metre and in whole numbers like the game */
+import type { Range } from '../../src/helper/findDetails.ts';
+import { FIRST_METRE, METRES, SIZE } from '../../src/helper/mapCells.ts';
+import { cosine, sine } from '../../src/helper/mapNumbers.ts';
 import type { PlacedPiece } from './decorations.ts';
-import { FIRST_METRE, METRES, SIZE } from './grids.ts';
-import { cosine, sine } from './numbers.ts';
-import type { Range } from './rules.ts';
 
 /** Fractions of a metre have 12 bits, and places are counted in half metres */
 const METRE = 1 << 12;

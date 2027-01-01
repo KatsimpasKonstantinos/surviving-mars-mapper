@@ -7,7 +7,12 @@ import { parsePieces, parseShapes, ROCK_STYLES } from '../src/data/terrainPieces
 import { coordinateStringTocoordinate } from '../src/helper';
 import { buildGround, GROUND_POINTS } from '../src/helper/landscapeGround';
 import { paintGround } from '../src/helper/landscapePicture';
-import { findLandscapes, Placement, type Landscape } from '../src/helper/piecePlacement';
+import {
+  findLandscapes,
+  NORMAL_TERRAIN,
+  Placement,
+  type Landscape,
+} from '../src/helper/piecePlacement';
 import type { coordinateString, MapData } from '../src/types';
 
 const read = (path: string) => readFileSync(new URL(path, import.meta.url));
@@ -40,7 +45,8 @@ const known = new Map<coordinateString, Landscape[]>();
 async function search(site: coordinateString) {
   const coord = coordinateStringTocoordinate(site)!;
   const { grids } = await template(site);
-  return findLandscapes({ coord, altitude: data[site].Altitude, base: grids, list });
+  const altitude = data[site].Altitude;
+  return findLandscapes({ coord, altitude, base: grids, list, terrain: NORMAL_TERRAIN });
 }
 
 async function landscapesOf(site: coordinateString): Promise<Landscape[]> {

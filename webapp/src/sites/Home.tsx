@@ -19,6 +19,7 @@ import { breakthroughUrl, colonyUrl, mapUrl } from '../helper/urls';
 import { useColony } from '../hooks/useColony';
 import { RESOURCES, THREATS } from '../data/attributes';
 import { firstBreakthroughs, usePool } from '../data/dlc';
+import { useRules } from '../data/mapRules';
 
 interface HomeProps {
   coordString: coordinateString | null;
@@ -49,12 +50,14 @@ function Home({
   const colony = useColony(colonySite, (colonySite && mapData?.[colonySite]) || null);
   const prepareColony = () => setColonySite(coordString);
   const pool = usePool();
+  const rules = useRules();
   const siteName = activeData ? t.data(placeName(activeData)) : '';
   const isLoading = !mapData && !error;
   const placeholder = isLoading ? '…' : '–';
 
   const shareUrl = () =>
-    coordString && window.location.origin + (inColony ? colonyUrl : mapUrl)(coordString);
+    coordString &&
+    window.location.origin + (inColony ? colonyUrl(coordString, rules) : mapUrl(coordString));
 
   return (
     <PageWrapper>
@@ -67,7 +70,7 @@ function Home({
                 {coordString && activeData && !inColony ? (
                   <Link
                     className="map-thumb"
-                    to={colonyUrl(coordString) + search}
+                    to={colonyUrl(coordString, rules, search)}
                     title={t('Open the colony map')}
                     aria-label={t('Open the colony map')}
                     onPointerEnter={prepareColony}

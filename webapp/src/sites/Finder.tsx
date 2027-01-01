@@ -31,6 +31,7 @@ import { deGrid } from '../i18n/de';
 import { breakthroughUrl, mapUrl } from '../helper/urls';
 import ValueSetFilter from '../components/finder/ValueSetFilter';
 import BreakthroughFilter from '../components/finder/BreakthroughFilter';
+import GroupHeader from '../components/finder/GroupHeader';
 import {
   breakthroughDoesFilterPass,
   breakthroughGoal,
@@ -527,9 +528,16 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
             </Link>
           </>
         ) : (
-          <span className="finder-hint">
-            {t('Use the filter icon in a column header to filter it')}
-          </span>
+          <>
+            <span className="finder-hint">
+              {t(
+                'Use the filter icon in a column header. Click Threats or Resources to see each one.',
+              )}
+            </span>
+            <span className="finder-hint for-phones">
+              {t('Swipe the table for threats, resources and more')}
+            </span>
+          </>
         )}
         <span className="finder-count" aria-live="polite">
           {pathSearch.running && (
@@ -588,6 +596,7 @@ function Finder({ coordString, setCoordString, mapData, session, onSessionChange
           onFilterChanged={(e) => handleFilterChanged(e.api)}
           onModelUpdated={(e) => setDisplayedCount(e.api.getDisplayedRowCount() ?? null)}
           onRowClicked={handleRowClicked}
+          defaultColGroupDef={{ headerGroupComponent: GroupHeader }}
           defaultColDef={{
             resizable: true,
             sortable: true,

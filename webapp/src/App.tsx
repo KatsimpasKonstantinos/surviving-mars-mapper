@@ -11,7 +11,7 @@ import type { Text } from './i18n/de';
 import ErrorBoundary from './components/ErrorBoundary';
 import Loading from './components/Loading';
 import { useMarsData } from './hooks/useMarsData';
-import { useCoordinateUrlSync, useDlcUrlSync } from './hooks/useUrlSync';
+import { useCoordinateUrlSync, useDlcUrlSync, useRulesUrlSync } from './hooks/useUrlSync';
 import { readPath, type Page } from './helper/urls';
 import { EMPTY_FINDER_SESSION, type FinderSession } from './data/finderSession';
 
@@ -51,6 +51,7 @@ function AppShell() {
 
   useCoordinateUrlSync(coordString, setCoordString);
   useDlcUrlSync();
+  useRulesUrlSync();
 
   useEffect(() => {
     const title = page && PAGE_TITLES[page];

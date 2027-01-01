@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, vi } from 'vite-plus/test';
-import { locateSite, parseColonyMaps } from '../src/data/colonyMaps';
+import { everythingOn, landscapesOf, locateSite } from '../src/data/colonyMaps';
 import { parseMarsData } from '../src/data/marsData';
 import { HEIGHT_POINTS } from '../src/data/mapTemplates';
+import { parseSpots } from '../src/data/spotFiles';
+import { NO_RULES } from '../src/helper/mapRules';
 import type { coordinateString } from '../src/types';
 import type {
   BuiltLandscape,
@@ -45,17 +47,26 @@ test('each of two maps with the same chance gets the landscape that belongs to i
   const sites = await parseMarsData(new Uint8Array(read('../public/mars_data.bin')));
   const { Altitude: altitude, MapTemplateID: template } = sites[site];
   const { file, place } = locateSite(site);
-  const shipped = parseColonyMaps(new Uint8Array(read(`../public/colony_maps/${file}.bin`)), place);
-  expect(shipped.map(({ chance }) => chance)).toEqual([0.5, 0.5]);
+  const readMaps = (name: string) => read(`../public/colony_maps/${name}`);
+  const shipped = {
+    spots: parseSpots(new Uint8Array(readMaps(`${file}.bin`)), place),
+    deposits: JSON.parse(readMaps('deposits.json').toString()),
+  };
+  const landscapes = landscapesOf(shipped, NO_RULES);
+  expect(landscapes.map(({ chance }) => chance)).toEqual([0.5, 0.5]);
 
-  const real = shipped.map(({ finds }) => {
-    const places = new Set(finds.map(({ x, y }) => `${x},${y}`));
+  const real = landscapes.map((_, version) => {
+    const { finds } = everythingOn(site, sites[site], shipped, NO_RULES, version);
+    // Those from the game are in steps of 1.5 m
+    const down = (metres: number) => Math.floor(metres / 1.5) * 1.5;
+    const places = new Set(finds.map(({ x, y }) => `${down(x)},${down(y)}`));
     return maps.findIndex((map) => map.finds.every(([x, y]) => places.has(`${x},${y}`)));
   });
   expect(new Set(real)).toEqual(new Set([0, 1]));
 
   for (const [version, index] of real.entries()) {
-    const { result, error } = await ask({ id: version + 1, site, altitude, template, version });
+    const request = { id: version + 1, site, altitude, template, isRough: false, version };
+    const { result, error } = await ask(request);
     expect(error).toBeUndefined();
     const built = result as BuiltLandscape;
     const { heights } = maps[index];

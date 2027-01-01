@@ -1,8 +1,26 @@
 /** Where the game may put things: flat, level, large enough, and not at a large rock */
+import {
+  CELL,
+  CELLS,
+  cellAt,
+  FIRST_METRE,
+  MAP,
+  METRES,
+  SIZE,
+  type Place,
+} from '../../src/helper/mapCells.ts';
+import {
+  HEX_COLUMNS,
+  HEX_ROWS,
+  hexAt,
+  HEXES,
+  hexX,
+  hexY,
+  rowOf,
+  turn,
+} from '../../src/helper/mapNumbers.ts';
 import type { PlacedPiece } from './decorations.ts';
-import { CELL, CELLS, cellAt, FIRST_METRE, MAP, METRES, SIZE, type Place } from './grids.ts';
 import { heightAt, nearestHeight } from './ground.ts';
-import { HEX_COLUMNS, HEX_ROWS, hexAt, HEXES, hexX, hexY, rowOf, turn } from './numbers.ts';
 import { combine, HEADROOM, isTooClose, placeCorners, REACH } from './rocks.ts';
 
 /** Nobody can enter this many cells at the edge of a map */

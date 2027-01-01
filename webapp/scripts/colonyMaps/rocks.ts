@@ -2,8 +2,8 @@
  * Where the corners of a rock are, and which hexagons it blocks. The game does this with 32-bit
  * numbers and whole centimetres, and one centimetre can decide about a hexagon.
  */
-import type { Place } from './grids.ts';
-import { TURN } from './numbers.ts';
+import type { Place } from '../../src/helper/mapCells.ts';
+import { TURN } from '../../src/helper/mapNumbers.ts';
 import type { Rock } from './pieces.ts';
 
 const float = Math.fround;
