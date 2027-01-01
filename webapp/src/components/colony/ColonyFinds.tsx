@@ -1,4 +1,5 @@
 import { setDepth, showAllLayers, toggleLayer } from '../../data/colonyView';
+import { useRules } from '../../data/mapRules';
 import { DEPTH_FILTERS } from '../../helper/colonyFinds';
 import type { Colony } from '../../hooks/useColony';
 import { useTranslate } from '../../i18n';
@@ -11,6 +12,7 @@ const DEPTH_LABELS = { all: 'All', shallow: 'Shallow', deep: 'Deep' } as const;
 export default function ColonyFinds({ colony }: { colony: Colony }) {
   const t = useTranslate();
   const { shown, depth, chosen, point } = colony;
+  const rules = useRules();
 
   const tile = (layer: Layer) => {
     const { label, sign } = LAYERS[layer];
@@ -66,6 +68,13 @@ export default function ColonyFinds({ colony }: { colony: Colony }) {
         ))}
       </div>
       <div className="find-grid">{(Object.keys(LAYERS) as Layer[]).map(tile)}</div>
+      {rules.includes('ChaosTheory') && (
+        <p className="finds-note">
+          {t(
+            'With Chaos Theory, four of these breakthroughs disappear at random when the colony starts.',
+          )}
+        </p>
+      )}
     </section>
   );
 }

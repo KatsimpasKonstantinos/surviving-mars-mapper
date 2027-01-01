@@ -1,17 +1,28 @@
 /** Small rocks, dunes and craters that the game adds to the pieces of a landscape (PlaceDecors) */
-import { siteSeed, stepStream } from '../../src/helper/mapGenerator.ts';
 import {
+  CELL,
+  CELLS,
+  columnOf,
+  forCircle,
+  MAP,
+  rowOfCell,
+  SIZE,
+  type Place,
+} from '../../src/helper/mapCells.ts';
+import { siteSeed, stepStream } from '../../src/helper/mapGenerator.ts';
+import { floatCosine, floatSine, round, turn, TURN } from '../../src/helper/mapNumbers.ts';
+import {
+  addPull,
   divide,
   fillCircle,
   mulDiv,
+  noPull,
   pickWeight,
   repeatedWeight,
   type Placement,
   type Step,
 } from '../../src/helper/piecePlacement.ts';
 import type { coordinate } from '../../src/types.ts';
-import { CELL, CELLS, columnOf, forCircle, MAP, rowOfCell, SIZE, type Place } from './grids.ts';
-import { floatCosine, floatSine, round, turn, TURN } from './numbers.ts';
 import type { DecorMarker, FullPiece, Pieces } from './pieces.ts';
 
 export interface PlacedPiece extends Place {
@@ -21,30 +32,19 @@ export interface PlacedPiece extends Place {
   angle: number;
 }
 
-export interface FullLandscape {
-  pieces: PlacedPiece[];
-  /** How often each piece was placed */
-  counts: Map<FullPiece, number>;
-  /** The game turns every map by some angle */
-  orientation: number;
-}
-
 /** Of all places for decorations, in percent */
 const SHARE = 25;
 /** High up, the game places fewer */
 const HIGH_SHARE = 10;
 const isHigh = (altitude: number) => mulDiv(altitude + 8200, 255, 29429) > 150;
 const PASSES = 2;
-/** How far similar pieces attract each other, in cells */
-const PULL_RANGE = 64;
-const PULL = 100;
 
 export function decorate(
   coord: coordinate,
   altitude: number,
   placement: Placement,
   pieces: Pieces,
-): FullLandscape {
+): PlacedPiece[] {
   const seed = siteSeed(coord);
   const orientation = stepStream(seed, 'InitPlayZone').range(0, TURN - 1);
   const byAppId = new Map(pieces.all.map((piece) => [piece.appId, piece]));
@@ -94,23 +94,19 @@ export function decorate(
 
   // Similar decorations attract each other too. But the game looks at the place of the one before.
   let lastCell = 0;
+  const { pull, repeatPenalty } = placement.terrain;
   const weigh = (piece: FullPiece) => {
-    const { groundArea, playArea } = placement;
-    let weight = repeatedWeight(piece.weight, counts.get(piece) ?? 0);
-    if (weight) {
-      if (piece.playArea === 0) weight = mulDiv(weight, playArea, groundArea);
-      else if (groundArea > playArea) {
-        weight = mulDiv(weight, piece.playArea, pieces.smallestPlayArea);
-        weight = mulDiv(weight, groundArea - playArea, groundArea);
-      }
-      weight = Math.max(1, weight);
-    }
+    const weight = placement.weightByArea(
+      repeatedWeight(piece.weight, counts.get(piece) ?? 0, repeatPenalty),
+      piece.playArea,
+      pieces.smallestPlayArea,
+    );
     const base = mulDiv(weight, piece.maxRadius, pieces.smallestRadius);
-    const pull = piece.groups.reduce(
+    const attraction = piece.groups.reduce(
       (sum, group) => sum + (pulls.has(group) ? pulls.get(group)![lastCell] - 1 : 0),
       0,
     );
-    return base + mulDiv(base, pull, PULL);
+    return base + mulDiv(base, attraction, 100);
   };
 
   const share = isHigh(altitude) ? HIGH_SHARE : SHARE;
@@ -146,8 +142,12 @@ export function decorate(
         waiting.push(...spotsOn(decoration));
         counts.set(piece, (counts.get(piece) ?? 0) + 1);
         lastCell = divide(spot.y, CELL) * SIZE + divide(spot.x, CELL);
-        for (const group of piece.groups)
-          pulls.set(group, pulled(pulls.get(group), piece, lastCell));
+        for (const group of piece.groups) {
+          // A copy, because the landscape still belongs to the placement
+          const grid = pulls.get(group)?.slice() ?? noPull();
+          addPull(grid, pull, columnOf(lastCell), rowOfCell(lastCell), piece.maxRadius);
+          pulls.set(group, grid);
+        }
         const mark = (first: number, last: number, grid: Uint8Array) =>
           grid.fill(1, first, last + 1);
         if (piece.obstructs) forCircle(decoration, radius, (a, b) => mark(a, b, blocked));
@@ -157,27 +157,5 @@ export function decorate(
       }
     }
   }
-  return { pieces: placed, counts, orientation };
-}
-
-/** A copy that attracts similar pieces to this place, too */
-function pulled(old: Uint16Array | undefined, piece: FullPiece, cell: number): Uint16Array {
-  const grid = old?.slice() ?? new Uint16Array(CELLS).fill(1);
-  const [x, y] = [columnOf(cell), rowOfCell(cell)];
-  const inner = divide(piece.maxRadius, 8);
-  const outer = inner + PULL_RANGE;
-  for (let row = Math.max(0, y - outer); row <= Math.min(SIZE - 1, y + outer); row++) {
-    for (let column = Math.max(0, x - outer); column <= Math.min(SIZE - 1, x + outer); column++) {
-      const square = (row - y) ** 2 + (column - x) ** 2;
-      if (square >= outer ** 2) continue;
-      const i = row * SIZE + column;
-      const before = grid[i];
-      const value =
-        square <= inner ** 2
-          ? PULL
-          : before + divide((outer - Math.floor(Math.sqrt(square))) * (PULL - before), PULL_RANGE);
-      if (value > before) grid[i] = value;
-    }
-  }
-  return grid;
+  return placed;
 }

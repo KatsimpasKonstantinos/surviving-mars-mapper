@@ -1,0 +1,176 @@
+@layer components {
+  .map-menu {
+    position: relative;
+    margin-inline-start: auto;
+  }
+
+  .map-menu-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px 5px 12px;
+    background: transparent;
+    color: var(--color-text);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    font-family: var(--font-subheading);
+    font-size: 1rem;
+    cursor: pointer;
+    transition-property: background-color, border-color;
+    transition-duration: var(--transition-duration);
+
+    &:hover,
+    &[aria-expanded='true'] {
+      background: var(--hover);
+    }
+
+    &.is-active {
+      border-color: var(--color-primary);
+    }
+  }
+
+  .map-menu-icon,
+  .map-menu-chevron {
+    inline-size: 18px;
+    block-size: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .map-menu-chevron {
+    color: var(--color-text-secondary);
+    transition: rotate var(--transition-duration) ease;
+
+    [aria-expanded='true'] > & {
+      rotate: 180deg;
+    }
+  }
+
+  .map-menu-panel {
+    position: absolute;
+    inset-block-start: calc(100% + 8px);
+    inset-inline-end: 0;
+    z-index: 20;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    inline-size: max-content;
+    max-inline-size: min(440px, calc(100vw - 32px));
+    padding: 14px;
+    background: var(--surface-solid);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow-card);
+    text-align: start;
+    transition:
+      opacity 0.15s ease,
+      translate 0.15s ease;
+
+    @starting-style {
+      opacity: 0;
+      translate: 0 -6px;
+    }
+  }
+
+  .map-menu-label {
+    margin-block-end: 6px;
+    color: var(--color-text-secondary);
+    font-family: var(--font-subheading);
+    font-size: 0.8rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+
+  .map-menu-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .map-menu-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 11px 4px 8px;
+    background: var(--hover);
+    color: var(--color-text);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition-property: background-color, border-color;
+    transition-duration: var(--transition-duration);
+
+    &:hover {
+      border-color: var(--border-strong);
+    }
+
+    &[aria-checked='true'] {
+      border-color: var(--color-primary);
+      background: color-mix(in srgb, var(--color-primary) 14%, transparent);
+    }
+  }
+
+  /* Box of a choice that goes together with others */
+  .map-menu-check {
+    flex-shrink: 0;
+    inline-size: 16px;
+    block-size: 16px;
+    border: 1.5px solid var(--color-text-secondary);
+    border-radius: 4px;
+    fill: none;
+    stroke: transparent;
+    stroke-width: 2.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+
+    [aria-checked='true'] > & {
+      border-color: var(--color-primary);
+      background: var(--color-primary);
+      stroke: white;
+    }
+  }
+
+  .map-menu-hint {
+    margin: 0;
+    color: var(--color-text-secondary);
+    font-size: 0.9rem;
+    line-height: 1.35;
+  }
+
+  .map-menu-short-name {
+    display: none;
+  }
+
+  @container map (width < 440px) {
+    .map-menu-name,
+    .map-menu-icon:has(~ .map-menu-short-name) {
+      display: none;
+    }
+
+    .map-menu-short-name {
+      display: inline;
+    }
+
+    .map-menu-button {
+      gap: 4px;
+      padding-inline: 10px 6px;
+    }
+  }
+
+  /* The panel spans the whole controls row instead of hanging off the button */
+  @container map (width < 640px) {
+    .map-menu {
+      position: static;
+    }
+
+    .map-menu-panel {
+      inset-inline: 0;
+      inline-size: auto;
+      max-inline-size: none;
+    }
+  }
+}

@@ -76,6 +76,15 @@ function FAQ() {
         </section>
 
         <section className="faq-item card">
+          <h2>{t('How do I search for a certain resource?')}</h2>
+          <p>
+            {t(
+              'In the table of the Finder, click Resources to get a column each for metals, concrete and water, then click the filter icon next to its name. Threats works the same way. On a phone, swipe the table to the left first.',
+            )}
+          </p>
+        </section>
+
+        <section className="faq-item card">
           <h2>{t('What is the "Match" column?')}</h2>
           <p>
             {t.rich(
@@ -89,7 +98,7 @@ function FAQ() {
           <h2>{t('How exact is the colony map?')}</h2>
           <p>
             {t(
-              'Everything on it is calculated step by step like in the game (version 1.2.1). Compared with 275 maps read out of the game at 179 sites all over Mars, every place, depth and amount was the same. Underground and asteroids are not included.',
+              'Everything on it is calculated step by step like in the game (version 1.2.1). Compared with 472 maps read out of the game at 179 sites all over Mars, with and without game rules, every place, depth and amount was the same. Underground and asteroids are not included.',
             )}
           </p>
           <p>
@@ -104,7 +113,7 @@ function FAQ() {
           </p>
           <p>
             {t(
-              'The sponsor Paradox Interactive and the game rules Rough Terrain, Winter is Coming and No Disasters lead to another map. With Chaos Theory or Tech Variety, other breakthroughs may stay.',
+              'Rough Terrain, Winter is Coming, No Disasters and the sponsor Paradox Interactive lead to another map. Choose what you play with under "Game rules" above the map. With Chaos Theory, chance decides which breakthroughs stay, so the map shows all of them. Everything else makes no difference.',
             )}
           </p>
         </section>

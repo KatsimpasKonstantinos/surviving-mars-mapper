@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Layer } from '../components/colony/finds';
-import { loadColonyMaps } from '../data/colonyMaps';
+import { colonyMapOf, landscapesOf, loadSiteMaps } from '../data/colonyMaps';
 import { useChosenLayers, useDepth } from '../data/colonyView';
 import { loadLandscape } from '../data/landscapes';
+import { useRules } from '../data/mapRules';
 import { loadTemplate } from '../data/mapTemplates';
 import { countFinds, isShownAt } from '../helper/colonyFinds';
 import type { coordinateString, MapDataEntry } from '../types';
@@ -32,12 +33,14 @@ function useLoaded<Key extends string | object, Value>(
 }
 
 /**
- * Everything about the colony map of a site, for the map itself and the list next to it.
- * Without a site, there is nothing to load.
+ * Everything about the colony map of a site with the chosen game rules, for the map itself and the
+ * list next to it. Without a site, there is nothing to load.
  */
 export function useColony(site: coordinateString | null, entry: MapDataEntry | null) {
   const depth = useDepth();
   const chosen = useChosenLayers();
+  const rules = useRules();
+  const isRough = rules.includes('RoughTerrain');
   /** The pointer is on it in the list: everything else on the map steps back */
   const [pointed, setPointed] = useState<Layer | null>(null);
 
@@ -46,16 +49,31 @@ export function useColony(site: coordinateString | null, entry: MapDataEntry | n
     if (site) void import('../components/colony/ColonyTerrain');
   }, [site]);
   const base = useLoaded(site && entry?.MapTemplateID, loadTemplate);
-  const maps = useLoaded(site, loadColonyMaps);
-  const versions = maps && maps !== 'failed' ? maps : [];
-  const [picked, setPicked] = useState<{ site: string | null; version: number } | null>(null);
-  const version = picked?.site === site ? picked.version : 0;
-  const map = versions[version];
+  const loaded = useLoaded(site, loadSiteMaps);
+  const maps = loaded && loaded !== 'failed' ? loaded : null;
+  const versions = maps ? landscapesOf(maps, rules) : [];
+  const [picked, setPicked] = useState<{
+    site: string | null;
+    isRough: boolean;
+    version: number;
+  } | null>(null);
+  const version = picked?.site === site && picked.isRough === isRough ? picked.version : 0;
+  const map = useMemo(
+    () => site && entry && maps && colonyMapOf(site, entry, maps, rules, version),
+    [site, entry, maps, rules, version],
+  );
 
   const request = useMemo(
     () =>
-      site && entry && { site, altitude: entry.Altitude, template: entry.MapTemplateID, version },
-    [site, entry, version],
+      site &&
+      entry && {
+        site,
+        altitude: entry.Altitude,
+        template: entry.MapTemplateID,
+        isRough,
+        version,
+      },
+    [site, entry, isRough, version],
   );
   const landscape = useLoaded(request, loadLandscape);
   /** The base map, or as soon as possible with everything that the game adds to it */
@@ -78,14 +96,14 @@ export function useColony(site: coordinateString | null, entry: MapDataEntry | n
     /** How likely each of the site's maps is, if there are several */
     versions: versions.length > 1 ? versions.map(({ chance }) => chance) : [],
     version,
-    setVersion: (next: number) => setPicked({ site, version: next }),
+    setVersion: (next: number) => setPicked({ site, isRough, version: next }),
     /** null while it loads */
     template,
     /** null while it loads */
     shown,
     /** Whether the map already shows the finished landscape, or only the base map */
     landscape: landscape === 'failed' ? landscape : landscape ? 'finished' : 'building',
-    failed: base === 'failed' || maps === 'failed',
+    failed: base === 'failed' || loaded === 'failed',
     depth,
     chosen,
     pointed,

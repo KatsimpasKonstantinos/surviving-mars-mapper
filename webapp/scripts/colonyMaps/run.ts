@@ -1,6 +1,7 @@
 /**
- * Calculates the maps of all landing sites like the game and writes them to public/colony_maps.
- * Reads the files of the installed game, and takes about two and a half hours with 16 threads.
+ * Calculates the maps of all landing sites like the game, for all game rules, and writes them to
+ * public/colony_maps. Reads the files of the installed game, and takes about five hours with 16
+ * threads.
  *
  *     npm run colony-maps                  all files that are missing
  *     npm run colony-maps -- 38N79W ...    only the files with these sites, also if they exist
@@ -12,7 +13,8 @@ import { availableParallelism, constants, setPriority } from 'node:os';
 import process from 'node:process';
 import { fileURLToPath } from 'node:url';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
-import { FILE_SITES, locateSite, type ColonyMap } from '../../src/data/colonyMaps.ts';
+import { locateSite } from '../../src/data/colonyMaps.ts';
+import { FILE_SITES, packSpots, type SiteSpots } from '../../src/data/spotFiles.ts';
 import {
   coordinateTocoordinateString,
   LAT_LIMIT,
@@ -20,7 +22,6 @@ import {
   normalizeCoordinateInput,
 } from '../../src/helper.ts';
 import type { coordinateString } from '../../src/types.ts';
-import { packFile } from './format.ts';
 import { calculateSite, loadGameData, type GameData } from './site.ts';
 
 const OUTPUT = new URL('../../public/colony_maps/', import.meta.url);
@@ -46,8 +47,11 @@ function sitesIn(file: string): coordinateString[] {
   );
 }
 
+/** What a thread answers: the number of landscapes in a file, or why it could not be written */
+type Answer = { file: string; landscapes: number; error?: string };
+
 async function writeFile(file: string, data: GameData): Promise<number> {
-  const sites: ColonyMap[][] = [];
+  const sites: SiteSpots[] = [];
   for (const site of sitesIn(file)) {
     try {
       sites.push(await calculateSite(site, data));
@@ -56,9 +60,9 @@ async function writeFile(file: string, data: GameData): Promise<number> {
     }
   }
   // Never leaves half a file behind
-  writeFileSync(`${pathOf(file)}.new`, packFile(sites));
+  writeFileSync(`${pathOf(file)}.new`, packSpots(sites));
   renameSync(`${pathOf(file)}.new`, pathOf(file));
-  return sites.flat().length;
+  return sites.flatMap(({ normal, rough }) => [...normal, ...rough]).length;
 }
 
 async function main() {
@@ -77,10 +81,12 @@ async function main() {
   if (!files.length) return;
 
   const data = await loadGameData(files.flatMap(sitesIn));
+  writeFileSync(new URL('deposits.json', OUTPUT), JSON.stringify(data.deposits));
   const start = Date.now();
   let next = 0;
   let done = 0;
   let maps = 0;
+  const failed: string[] = [];
   const work = () =>
     new Promise<void>((resolve, reject) => {
       const worker = new Worker(new URL(import.meta.url), { workerData: data });
@@ -89,24 +95,39 @@ async function main() {
         else void worker.terminate().then(() => resolve());
       };
       worker.on('error', reject);
-      worker.on('message', (count: number) => {
+      worker.on('message', ({ file, landscapes, error }: Answer) => {
         done++;
-        maps += count;
+        maps += landscapes;
+        // The others go on
+        if (error) {
+          failed.push(file);
+          console.error(`${file}: ${error}`);
+        }
         if (done % 50 === 0 || done === files.length) {
           const minutes = (Date.now() - start) / 60_000;
           const rest = Math.ceil((minutes / done) * (files.length - done));
-          console.log(`${done} of ${files.length} files, ${maps} maps, ${rest} minutes left`);
+          console.log(`${done} of ${files.length} files, ${maps} landscapes, ${rest} minutes left`);
         }
         goOn();
       });
       goOn();
     });
   await Promise.all(Array.from({ length: threads }, work));
+  if (failed.length) {
+    console.error(`${failed.length} files are missing: ${failed.join(', ')}`);
+    process.exitCode = 1;
+  }
 }
 
 if (isMainThread) await main();
 else {
   parentPort!.on('message', async (file: string) => {
-    parentPort!.postMessage(await writeFile(file, workerData));
+    const answer: Answer = { file, landscapes: 0 };
+    try {
+      answer.landscapes = await writeFile(file, workerData);
+    } catch (error) {
+      answer.error = String(error);
+    }
+    parentPort!.postMessage(answer);
   });
 }

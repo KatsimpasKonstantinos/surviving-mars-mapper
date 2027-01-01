@@ -1,6 +1,6 @@
 return PlaceObj('ModDef', {
 	'title', "Colony Map Export",
-	'description', "Developer tool for surviving-mars-mapper. Writes where everything is on a map to the game log: for every new game, and with two buttons on the landing site screen for one site or for test sites all over Mars, without starting a colony.",
+	'description', "Developer tool for surviving-mars-mapper. Writes where everything is on a map to the game log: for every new game, and with two buttons on the landing site screen for one site or for test sites all over Mars with different game rules, without starting a colony.",
 	'id', "MapXp0r",
 	'author', "Konsti",
 	'version', 1,

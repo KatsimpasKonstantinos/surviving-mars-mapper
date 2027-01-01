@@ -171,8 +171,12 @@ export const de = {
   'Match preferences': 'Match-Vorlieben',
   'Reset filters': 'Filter zurücksetzen',
   'Show results on map': 'Ergebnisse auf der Karte',
-  'Use the filter icon in a column header to filter it':
-    'Filtere mit dem Filtersymbol im Spaltenkopf',
+  'Use the filter icon in a column header. Click Threats or Resources to see each one.':
+    'Filtere mit dem Symbol im Spaltenkopf. Klicke auf Bedrohungen oder Ressourcen, um sie einzeln zu sehen.',
+  'Swipe the table for threats, resources and more':
+    'Wische in der Tabelle nach links für Bedrohungen, Ressourcen und mehr',
+  'Show single columns': 'Einzelne Spalten zeigen',
+  'Show fewer columns': 'Weniger Spalten zeigen',
   'Searching breakthrough paths… {n}%': 'Durchbruch-Pfade werden gesucht… {n}%',
   '{n} of {total} sites': '{n} von {total} Orten',
   selected: 'ausgewählt',
@@ -284,6 +288,19 @@ export const de = {
   'The game picks one each time it starts. The landscape in 3D shows which one you have.':
     'Das Spiel wählt bei jedem Start eine davon. Welche du hast, zeigt dir die Landschaft in 3D.',
   'Map {n}': 'Karte {n}',
+  'Game rules': 'Spielregeln',
+  Rules: 'Regeln',
+  '{n} game rules': '{n} Spielregeln',
+  'Rough Terrain': 'Schwieriges Terrain',
+  'Winter is Coming': 'Der Winter naht',
+  'No Disasters': 'Keine Katastrophen',
+  'Chaos Theory': 'Chaostheorie',
+  Sponsor: 'Sponsor',
+  'Paradox Interactive': 'Paradox Interactive',
+  'All other rules and sponsors leave the map as it is.':
+    'Alle anderen Regeln und Sponsoren lassen die Karte, wie sie ist.',
+  'With Chaos Theory, four of these breakthroughs disappear at random when the colony starts.':
+    'Mit Chaostheorie verschwinden beim Start der Kolonie vier dieser Durchbrüche, rein zufällig.',
 
   /* ---- FAQ ---- */
   'What is this?': 'Was ist das hier?',
@@ -299,6 +316,9 @@ export const de = {
     'Wie finde ich einen Ort mit bestimmten Durchbrüchen?',
   'In the Finder, filter the Breakthroughs column by up to three of them and choose by which choice you want them all. Each result shows what to pick; faded icons are fillers.':
     'Filtere im Finder die Spalte „Durchbrüche“ nach bis zu drei davon und lege fest, bis zu welcher Wahl du alle haben willst. Jedes Ergebnis zeigt, was du wählen musst. Blasse Symbole sind Lückenfüller.',
+  'How do I search for a certain resource?': 'Wie suche ich nach einer bestimmten Ressource?',
+  'In the table of the Finder, click Resources to get a column each for metals, concrete and water, then click the filter icon next to its name. Threats works the same way. On a phone, swipe the table to the left first.':
+    'Klicke in der Tabelle des Finders auf „Ressourcen“, dann haben Metalle, Beton und Wasser je eine eigene Spalte, und dort auf das Filtersymbol neben dem Namen. Mit „Bedrohungen“ geht es genauso. Auf dem Handy wische die Tabelle zuerst nach links.',
   'What is the "Match" column?': 'Was ist die Spalte „Match“?',
   'It rates each site from 0 to 100 by your {preferences} in the Finder. Use it to rank sites, and the column filters for hard requirements.':
     'Sie bewertet jeden Ort von 0 bis 100 nach deinen {preferences} im Finder. Nutze sie zum Sortieren und die Spaltenfilter für feste Bedingungen.',
@@ -306,14 +326,14 @@ export const de = {
     'Fehler gefunden oder Lust mitzuhelfen? Dann schau auf {github} vorbei.',
   'Download the data': 'Daten herunterladen',
   'How exact is the colony map?': 'Wie genau ist die Koloniekarte?',
-  'Everything on it is calculated step by step like in the game (version 1.2.1). Compared with 275 maps read out of the game at 179 sites all over Mars, every place, depth and amount was the same. Underground and asteroids are not included.':
-    'Alles darauf wird Schritt für Schritt wie im Spiel berechnet (Version 1.2.1). Im Vergleich mit 275 aus dem Spiel ausgelesenen Karten von 179 Landeplätzen überall auf dem Mars war jeder Ort, jede Tiefe und jede Menge gleich. Untergrund und Asteroiden sind nicht dabei.',
+  'Everything on it is calculated step by step like in the game (version 1.2.1). Compared with 472 maps read out of the game at 179 sites all over Mars, with and without game rules, every place, depth and amount was the same. Underground and asteroids are not included.':
+    'Alles darauf wird Schritt für Schritt wie im Spiel berechnet (Version 1.2.1). Im Vergleich mit 472 aus dem Spiel ausgelesenen Karten von 179 Landeplätzen überall auf dem Mars, mit und ohne Spielregeln, war jeder Ort, jede Tiefe und jede Menge gleich. Untergrund und Asteroiden sind nicht dabei.',
   'About one site in ten has several maps. The game picks one each time the program starts, so restart it before a new game if you want another one.':
     'Etwa jeder zehnte Ort hat mehrere Karten. Das Spiel wählt bei jedem Programmstart eine davon. Starte es also vor einem neuen Spiel neu, wenn du eine andere willst.',
   'The game plans 13 breakthroughs, but takes four away when a colony starts and saves them for planetary anomalies. The map shows the nine that stay.':
     'Das Spiel plant 13 Durchbrüche, nimmt beim Start einer Kolonie aber vier davon weg und hebt sie für planetare Anomalien auf. Die Karte zeigt die neun, die bleiben.',
-  'The sponsor Paradox Interactive and the game rules Rough Terrain, Winter is Coming and No Disasters lead to another map. With Chaos Theory or Tech Variety, other breakthroughs may stay.':
-    'Der Sponsor Paradox Interactive und die Spielregeln Schwieriges Terrain, Der Winter naht und Keine Katastrophen führen zu einer anderen Karte. Mit Chaostheorie oder Verschiedene Technologien können andere Durchbrüche bleiben.',
+  'Rough Terrain, Winter is Coming, No Disasters and the sponsor Paradox Interactive lead to another map. Choose what you play with under "Game rules" above the map. With Chaos Theory, chance decides which breakthroughs stay, so the map shows all of them. Everything else makes no difference.':
+    'Schwieriges Terrain, Der Winter naht, Keine Katastrophen und der Sponsor Paradox Interactive führen zu einer anderen Karte. Wähle über der Karte unter „Spielregeln“ aus, womit du spielst. Mit Chaostheorie entscheidet der Zufall, welche Durchbrüche bleiben, deshalb zeigt die Karte dann alle. Alles andere macht keinen Unterschied.',
   'How does the breakthrough predictor work?': 'Wie funktioniert die Durchbruch-Vorhersage?',
   'The breakthroughs of a site are not random: the game calculates them, and this page repeats that calculation step by step.':
     'Die Durchbrüche eines Ortes sind kein Zufall: Das Spiel berechnet sie, und diese Seite rechnet das Schritt für Schritt nach.',

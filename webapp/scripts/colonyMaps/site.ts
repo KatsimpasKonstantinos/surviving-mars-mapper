@@ -1,20 +1,21 @@
 /** Calculates all maps that the game can build for a site */
 import { readFileSync } from 'node:fs';
-import type { ColonyMap } from '../../src/data/colonyMaps.ts';
 import { parseTemplate, type MapTemplate } from '../../src/data/mapTemplates.ts';
 import { parseMarsData } from '../../src/data/marsData.ts';
+import type { LandscapeSpots, SiteSpots, SpotsBySponsor } from '../../src/data/spotFiles.ts';
 import { parsePieces } from '../../src/data/terrainPieces.ts';
 import { coordinateStringTocoordinate } from '../../src/helper.ts';
-import { findPlacements } from '../../src/helper/piecePlacement.ts';
+import type { DepositData } from '../../src/helper/findDetails.ts';
+import { CELLS, FIRST_METRE, MAP, METRES } from '../../src/helper/mapCells.ts';
+import { findPlacements, NORMAL_TERRAIN, ROUGH_TERRAIN } from '../../src/helper/piecePlacement.ts';
 import type { coordinateString, MapData } from '../../src/types.ts';
 import { decorate } from './decorations.ts';
-import { placeFinds } from './finds.ts';
+import { placeColdAreas, placeFinds } from './finds.ts';
 import { Pack } from './gameFiles.ts';
-import { CELLS, FIRST_METRE, MAP, METRES } from './grids.ts';
 import { raiseGround } from './ground.ts';
 import { findHexagons, openGround } from './openGround.ts';
 import { loadPieces, type Pieces } from './pieces.ts';
-import { readRules, type Rules } from './rules.ts';
+import { depositData, readRules, type Rules } from './rules.ts';
 
 const PUBLIC = new URL('../../public/', import.meta.url);
 const readPublic = (path: string) => new Uint8Array(readFileSync(new URL(path, PUBLIC)));
@@ -23,6 +24,7 @@ const readPublic = (path: string) => new Uint8Array(readFileSync(new URL(path, P
 export interface GameData {
   pieces: Pieces;
   rules: Rules;
+  deposits: DepositData;
   hexagons: ReturnType<typeof findHexagons>;
   /** The heights of every base map in centimetres, only the metres that matter */
   bases: Record<string, Uint16Array>;
@@ -44,9 +46,12 @@ export async function loadGameData(needed: readonly coordinateString[]): Promise
     }
     return [template, part];
   });
+  const pieces = loadPieces();
+  const rules = readRules();
   return {
-    pieces: loadPieces(),
-    rules: readRules(),
+    pieces,
+    rules,
+    deposits: depositData(rules, pieces.all),
     hexagons: findHexagons(),
     bases: Object.fromEntries(bases),
     sites,
@@ -65,29 +70,58 @@ async function templateOf(id: string): Promise<MapTemplate> {
   return template;
 }
 
+/** The levels of cold waves with the game rules No Disasters and Winter is Coming */
+const [LOWEST, HIGHEST] = [1, 4];
+
 /** The likeliest first, in the same order as the landscapes in the app */
-export async function calculateSite(
+async function calculateLandscapes(
   site: coordinateString,
+  isRough: boolean,
   { pieces, rules, hexagons, bases, sites }: GameData,
-): Promise<ColonyMap[]> {
+): Promise<LandscapeSpots[]> {
   const coord = coordinateStringTocoordinate(site)!;
   const entry = sites[site];
   const { grids } = await templateOf(entry.MapTemplateID);
   const altitude = entry.Altitude;
-  const placements = [...findPlacements({ coord, altitude, base: grids, list: appPieces })];
+  const terrain = isRough ? ROUGH_TERRAIN : NORMAL_TERRAIN;
+  const placements = [
+    ...findPlacements({ coord, altitude, base: grids, list: appPieces, terrain }),
+  ];
   const shapes = {
     masks: new Uint8Array(pieces.masks),
     heights: new Uint16Array(pieces.heights),
   };
   return placements.map(({ chance, result }) => {
-    const landscape = decorate(coord, altitude, result, pieces);
+    const placed = decorate(coord, altitude, result, pieces);
     const ground = new Uint16Array(bases[entry.MapTemplateID]);
     const owner = new Uint16Array(CELLS);
-    raiseGround(ground, landscape.pieces, shapes, owner);
-    const open = openGround(ground, owner, landscape.pieces, grids.levels, hexagons, pieces.shapes);
+    raiseGround(ground, placed, shapes, owner);
+    const open = openGround(ground, owner, placed, grids.levels, hexagons, pieces.shapes);
+
+    const known = new Map<string, SpotsBySponsor>();
+    const spotsWith = (coldWaves: number): SpotsBySponsor => {
+      const coldAreas = placeColdAreas(coord, coldWaves, open);
+      const key = JSON.stringify(coldAreas);
+      const place = (moreBreakthroughs: boolean) =>
+        placeFinds(coord, entry, coldAreas, moreBreakthroughs, open, placed, rules);
+      const spots = known.get(key) ?? { usual: place(false), paradox: place(true) };
+      known.set(key, spots);
+      return spots;
+    };
     return {
       chance,
-      ...placeFinds(coord, entry, open, landscape, result.styles, pieces.all, rules),
+      own: spotsWith(entry.ColdWaveBars),
+      lowest: spotsWith(LOWEST),
+      highest: spotsWith(HIGHEST),
     };
   });
 }
+
+/** Everything that the game can make of a site */
+export const calculateSite = async (
+  site: coordinateString,
+  data: GameData,
+): Promise<SiteSpots> => ({
+  normal: await calculateLandscapes(site, false, data),
+  rough: await calculateLandscapes(site, true, data),
+});

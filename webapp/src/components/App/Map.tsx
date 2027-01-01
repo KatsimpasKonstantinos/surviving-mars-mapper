@@ -16,6 +16,7 @@ import { cssGradient, extent, gridValues } from '../../data/heatmap';
 import { LAYERS, LAYER_GROUPS, layerPixels, layerStops, type Layer } from '../../data/layers';
 import { scoreSites, useWeights } from '../../data/score';
 import { useSearchParam } from '../../hooks/useUrlSync';
+import { NO_RULES } from '../../helper/mapRules';
 import {
   colonyUrl,
   keyFromSlug,
@@ -23,15 +24,18 @@ import {
   mapUrl,
   slugify,
   VIEW_PARAM,
+  withRules,
 } from '../../helper/urls';
 import { OPEN_PREFERENCES } from '../../data/finderSession';
+import { useRules } from '../../data/mapRules';
 import { useTranslate } from '../../i18n';
-import { useDismiss } from '../../hooks/useDismiss';
 import { seconds } from '../../helper/glide';
 import type { Colony } from '../../hooks/useColony';
+import ColonyRules from '../colony/ColonyRules';
 import ColonyStage from '../colony/ColonyStage';
 import ErrorBoundary from '../ErrorBoundary';
 import type { SiteWindow } from './GlobeMap';
+import MapMenu from './MapMenu';
 
 // Lazy-load the unified 2D/3D Three.js map so Three.js stays out of the main bundle
 const GlobeMap = lazy(() => import('./GlobeMap'));
@@ -69,7 +73,7 @@ function Swatch({ layer }: { layer: Layer }) {
   );
 }
 
-/** "Heatmap" button that opens a grouped list of all layers */
+/** Menu with all heatmaps in groups */
 function LayerPicker({
   active,
   onSelect,
@@ -78,78 +82,65 @@ function LayerPicker({
   onSelect: (name: string | null) => void;
 }) {
   const t = useTranslate();
-  const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement>(null);
-  useDismiss(rootRef, open, () => setOpen(false));
-
-  const choose = (name: string | null) => {
-    onSelect(name);
-    setOpen(false);
-  };
-
   const activeLayer = active ? LAYERS[active] : null;
-
   return (
-    <div className="layer-picker" ref={rootRef}>
-      <button
-        type="button"
-        className={`layer-button${activeLayer ? ' has-layer' : ''}`}
-        aria-haspopup="true"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        {activeLayer ? <Swatch layer={activeLayer} /> : <LayersIcon />}
-        <span>{t(activeLayer ? activeLayer.label : 'Heatmap')}</span>
-        <svg className="layer-chevron" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="m6 9 6 6 6-6" />
-        </svg>
-      </button>
-
-      {open && (
-        <div className="layer-panel" role="menu" aria-label={t('Heatmap layers')}>
-          <div className="layer-chips">
-            <button
-              type="button"
-              role="menuitemradio"
-              aria-checked={!activeLayer}
-              className={`layer-chip${activeLayer ? '' : ' active'}`}
-              onClick={() => choose(null)}
-            >
-              <span className="layer-swatch none" aria-hidden="true" />
-              {t('No heatmap')}
-            </button>
-          </div>
-          {LAYER_GROUPS.map((group) => (
-            <div className="layer-group" key={group}>
-              <div className="layer-group-label">{t(group)}</div>
-              <div className="layer-chips">
-                {Object.entries(LAYERS)
-                  .filter(([, layer]) => layer.group === group)
-                  .map(([name, layer]) => (
-                    <button
-                      key={name}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={active === name}
-                      className={`layer-chip${active === name ? ' active' : ''}`}
-                      onClick={() => choose(active === name ? null : name)}
-                    >
-                      <Swatch layer={layer} />
-                      {t(layer.label)}
-                    </button>
-                  ))}
-              </div>
+    <MapMenu
+      sign={activeLayer ? <Swatch layer={activeLayer} /> : <LayersIcon />}
+      name={t(activeLayer ? activeLayer.label : 'Heatmap')}
+      isActive={!!activeLayer}
+      label={t('Heatmap layers')}
+    >
+      {(close) => {
+        const choose = (name: string | null) => {
+          onSelect(name);
+          close();
+        };
+        return (
+          <>
+            <div className="map-menu-chips">
+              <button
+                type="button"
+                role="menuitemradio"
+                aria-checked={!activeLayer}
+                className="map-menu-chip"
+                onClick={() => choose(null)}
+              >
+                <span className="layer-swatch none" aria-hidden="true" />
+                {t('No heatmap')}
+              </button>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
+            {LAYER_GROUPS.map((group) => (
+              <div key={group}>
+                <div className="map-menu-label">{t(group)}</div>
+                <div className="map-menu-chips">
+                  {Object.entries(LAYERS)
+                    .filter(([, layer]) => layer.group === group)
+                    .map(([name, layer]) => (
+                      <button
+                        key={name}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active === name}
+                        className="map-menu-chip"
+                        onClick={() => choose(active === name ? null : name)}
+                      >
+                        <Swatch layer={layer} />
+                        {t(layer.label)}
+                      </button>
+                    ))}
+                </div>
+              </div>
+            ))}
+          </>
+        );
+      }}
+    </MapMenu>
   );
 }
 
 function LayersIcon() {
   return (
-    <svg className="layer-icon" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className="map-menu-icon" viewBox="0 0 24 24" aria-hidden="true">
       <path d="m12 3 9 5-9 5-9-5 9-5Z" />
       <path d="m3 13 9 5 9-5" />
     </svg>
@@ -237,6 +228,7 @@ function Map({
 }: MapProps) {
   const t = useTranslate();
   const { search } = useLocation();
+  const rules = useRules();
   const [layerParam, setLayer] = useSearchParam(LAYER_PARAM);
   const [viewParam, setView] = useSearchParam(VIEW_PARAM);
   const activeKey = keyFromSlug(layerParam, Object.keys(LAYERS));
@@ -300,12 +292,15 @@ function Map({
     <div className="Map-container card">
       <div className="controls-bar">
         <div className="segmented level-switch" role="group" aria-label={t('Map')}>
-          <Link to={mapUrl(coordString) + search} aria-current={!inColony || undefined}>
+          <Link
+            to={mapUrl(coordString) + withRules(search, NO_RULES)}
+            aria-current={!inColony || undefined}
+          >
             Mars
           </Link>
           {coordString ? (
             <Link
-              to={colonyUrl(coordString) + search}
+              to={colonyUrl(coordString, rules, search)}
               aria-current={inColony || undefined}
               onPointerEnter={onPrepareColony}
               onFocus={onPrepareColony}
@@ -332,7 +327,9 @@ function Map({
           ))}
         </div>
 
-        {!inColony && (
+        {inColony ? (
+          <ColonyRules />
+        ) : (
           <LayerPicker active={activeKey} onSelect={(key) => setLayer(key && slugify(key))} />
         )}
       </div>

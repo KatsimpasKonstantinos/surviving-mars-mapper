@@ -1,27 +1,25 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { expect, test } from 'vite-plus/test';
-import { removedBreakthroughs } from '../scripts/colonyMaps/finds';
-import { packFile } from '../scripts/colonyMaps/format';
+import { beforeAll, describe, expect, test } from 'vite-plus/test';
 import { GAME } from '../scripts/colonyMaps/gameFiles';
 import { calculateSite, loadGameData } from '../scripts/colonyMaps/site';
 import {
-  FILE_SITES,
+  colonyMapOf,
+  everythingOn,
+  landscapesOf,
   locateSite,
-  parseColonyMaps,
-  POSITION_STEP,
   type ColonyMap,
   type Find,
+  type SiteMaps,
 } from '../src/data/colonyMaps';
 import { onMap, type Position } from '../src/data/mapTemplates';
 import { parseMarsData } from '../src/data/marsData';
-import {
-  coordinateStringTocoordinate,
-  coordinateTocoordinateString,
-  LAT_LIMIT,
-  LONG_LIMIT,
-} from '../src/helper';
-import { countFinds } from '../src/helper/colonyFinds';
+import { FILE_SITES, packSpots, parseSpots, type SiteSpots } from '../src/data/spotFiles';
+import { coordinateStringTocoordinate, LAT_LIMIT, LONG_LIMIT } from '../src/helper';
+import { countFinds, groupRocks } from '../src/helper/colonyFinds';
+import { removedBreakthroughs, type Spots } from '../src/helper/findDetails';
 import { siteSeed } from '../src/helper/mapGenerator';
+import { MAP_RULES, NO_RULES, ruleSet, type MapRule } from '../src/helper/mapRules';
+import { cellOf } from '../src/helper/mapCells';
 import {
   SECTOR_METRES,
   sectorAt,
@@ -30,14 +28,24 @@ import {
   SECTORS,
   SECTORS_START,
 } from '../src/helper/sectors';
-import type { coordinateString } from '../src/types';
+import type { coordinateString, MapData } from '../src/types';
+import { exportedSites, likeExported } from './exportedMaps';
 
 const readFile = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
+const readMaps = (name: string) => readFile(`../public/colony_maps/${name}`);
+const deposits = JSON.parse(new TextDecoder().decode(readMaps('deposits.json')));
 
-const shippedMaps = (site: coordinateString) => {
+function shippedMaps(site: coordinateString): SiteMaps {
   const { file, place } = locateSite(site);
-  return parseColonyMaps(readFile(`../public/colony_maps/${file}.bin`), place);
-};
+  return { spots: parseSpots(readMaps(`${file}.bin`), place), deposits };
+}
+
+let sites: MapData;
+beforeAll(async () => {
+  sites = await parseMarsData(readFile('../public/mars_data.bin'));
+});
+
+/* ---- Files ---- */
 
 test('every site has its place in a file', () => {
   expect(locateSite('70N180W')).toEqual({ file: '0-0', place: 0 });
@@ -45,38 +53,100 @@ test('every site has its place in a file', () => {
   expect(locateSite('70S180E')).toEqual({ file: '140-18', place: 18 });
 });
 
-test('a page instead of a file is an error', () => {
+test('a page or another format instead of a file is an error', () => {
   const page = new TextEncoder().encode('<!doctype html><html lang="en"></html>'.repeat(20));
-  expect(() => parseColonyMaps(page, 3)).toThrow('unexpected file');
-  expect(() => parseColonyMaps(new Uint8Array(), 0)).toThrow('unexpected file');
+  expect(() => parseSpots(page, 3)).toThrow('unexpected file');
+  expect(() => parseSpots(new Uint8Array(), 0)).toThrow('unexpected file');
+  const file = readMaps('0-0.bin');
+  expect(() => parseSpots(file, 3)).not.toThrow();
+  file[0]++;
+  expect(() => parseSpots(file, 3)).toThrow('unexpected file');
 });
 
 test('the app reads what the calculator writes', () => {
-  const metals: Find = {
-    kind: 'Metals',
-    deep: true,
-    x: 1500,
-    y: 6000,
-    amount: 40_000,
-    grade: 5,
-  };
-  const unlock: Find = { kind: 'TechUnlock', deep: false, x: 3001.5, y: 0 };
-  const rock = (x: number, y: number): Find => ({ kind: 'SurfaceMetals', deep: false, x, y });
-  const coldAreas = [{ x: 4500, y: 4500, radius: 1024 }];
-  const maps: ColonyMap[] = [
-    { chance: 0.75, finds: [metals, unlock, rock(900, 900), rock(0, 0), rock(0, 150)], coldAreas },
-    { chance: 0.25, finds: [unlock], coldAreas: [] },
-  ];
-  const other: ColonyMap[] = [{ chance: 1, finds: [unlock], coldAreas: [] }];
-  const file = packFile(Array.from({ length: FILE_SITES }, (_, i) => (i === 3 ? maps : other)));
-  expect(parseColonyMaps(file, 2)).toEqual(other);
-  expect(parseColonyMaps(file, 3)).toEqual([
-    {
-      chance: 0.75,
-      finds: [metals, unlock, { ...rock(0, 75), rocks: 2 }, { ...rock(900, 900), rocks: 1 }],
-      coldAreas,
+  const spotsWith = (first: number): Spots => ({
+    coldAreas: [cellOf(300, 301)],
+    deposits: [
+      { cell: first, layer: 'surf', resource: 'Metals', room: 3 },
+      // Close to the one before, in another cluster, and something else in between
+      { cell: first - 12, layer: 'surf', resource: 'Metals', room: 3 },
+      { cell: cellOf(639, 128), layer: 'subs', resource: 'Water', room: 3 },
+      { cell: cellOf(200, 600), layer: 'surf', resource: 'Polymers', room: 3 },
+      { cell: cellOf(128, 639), layer: 'terr', resource: 'Concrete', room: 3 },
+    ],
+    anomalies: {
+      Breakthrough: [cellOf(400, 401), cellOf(500, 501)],
+      TechUnlock: [cellOf(402, 403)],
+      FreeTech: [],
+      Event: [cellOf(404, 405)],
     },
-    maps[1],
+    vistas: [cellOf(406, 407)],
+    researchSites: [cellOf(408, 409), cellOf(410, 411)],
+  });
+  const usual = spotsWith(cellOf(320, 320));
+  // Another number of breakthroughs, and what comes later moved a little, a bit more or far away
+  const paradox = structuredClone(usual);
+  paradox.deposits[1].cell += 2;
+  paradox.deposits[3].cell -= 13;
+  paradox.anomalies.Breakthrough = [cellOf(400, 401), cellOf(500, 501), cellOf(150, 151)];
+  paradox.anomalies.TechUnlock = [cellOf(602, 203)];
+  // At the edge of open ground, and right on it
+  paradox.deposits[0].room = 2;
+  const fewer = structuredClone(usual);
+  fewer.deposits.pop();
+  fewer.deposits[3].room = 0;
+  fewer.anomalies.Event = [];
+  const own = { usual, paradox };
+  const site: SiteSpots = {
+    normal: [
+      { chance: 0.75, own, lowest: own, highest: { usual: fewer, paradox: usual } },
+      { chance: 0.25, own: { usual: fewer, paradox: fewer }, lowest: own, highest: own },
+    ],
+    rough: [{ chance: 1, own: { usual, paradox: fewer }, lowest: own, highest: own }],
+  };
+  const other: SiteSpots = { normal: site.rough, rough: site.rough };
+  const file = packSpots(Array.from({ length: FILE_SITES }, (_, i) => (i === 3 ? site : other)));
+  expect(parseSpots(file, 2)).toEqual(other);
+  expect(parseSpots(file, 3)).toEqual(site);
+});
+
+describe('a file', () => {
+  const fileWith = (vistas: number[]) => {
+    const anomalies = { Breakthrough: [], TechUnlock: [], FreeTech: [], Event: [] };
+    const usual: Spots = { coldAreas: [], deposits: [], anomalies, vistas, researchSites: [] };
+    const own = { usual, paradox: usual };
+    const landscape = { chance: 1, own, lowest: own, highest: own };
+    const site: SiteSpots = { normal: [landscape], rough: [landscape] };
+    return { site, file: () => packSpots(Array.from({ length: FILE_SITES }, () => site)) };
+  };
+
+  test('can also have something in the outer part of the map', () => {
+    const { site, file } = fileWith([cellOf(509, 126), cellOf(767, 0), cellOf(300, 300)]);
+    expect(parseSpots(file(), 7)).toEqual(site);
+  });
+
+  test('is an error if something does not fit into it', () => {
+    const { file } = fileWith(Array.from({ length: 8 }, () => cellOf(300, 300)));
+    expect(file).toThrow('does not fit');
+  });
+});
+
+/* ---- Finds ---- */
+
+test('rocks that lie together are one find', () => {
+  const rock = (x: number, y: number, kind: Find['kind'] = 'SurfaceMetals'): Find => ({
+    kind,
+    deep: false,
+    x,
+    y,
+  });
+  const unlock = rock(150, 0, 'TechUnlock');
+  const rocks = [rock(900, 900), rock(0, 0), rock(0, 150), rock(0, 300)];
+  expect(groupRocks([...rocks, unlock, rock(0, 100, 'SurfacePolymers')])).toEqual([
+    unlock,
+    { ...rock(0, 150), rocks: 3 },
+    { ...rock(0, 100, 'SurfacePolymers'), rocks: 1 },
+    { ...rock(900, 900), rocks: 1 },
   ]);
 });
 
@@ -99,75 +169,35 @@ test('the sectors are named like in the game', () => {
   }
 });
 
-test('a find stays in its sector, even at the very edge of it', () => {
-  // The first edge is at 1433.6 m, in the middle of a step
-  const at = (x: number, y: number): Find => ({ kind: 'Event', deep: false, x, y });
-  const finds = [at(1433.59, 5000), at(1433.6, 5000), at(5000, 1433.59), at(5000, 1433.6)];
-  const maps = [{ chance: 1, finds, coldAreas: [] }];
-  const file = packFile(Array.from({ length: FILE_SITES }, () => maps));
-  const [read] = parseColonyMaps(file, 0);
-  expect(read.finds.map(({ x, y }) => [x, y])).toEqual([
-    [1432.5, 4999.5],
-    [1434, 4999.5],
-    [4999.5, 1432.5],
-    [4999.5, 1434],
-  ]);
-  const names = ['J9', 'I9', 'A0', 'A1'];
-  expect(finds.map((find) => sectorName(sectorAt(find)))).toEqual(names);
-  expect(read.finds.map((find) => sectorName(sectorAt(find)))).toEqual(names);
+/* ---- Compared with the game ---- */
+
+test('has maps from the game for every base map, also with Rough Terrain', () => {
+  const all = new Set(Object.values(sites).map(({ MapTemplateID }) => MapTemplateID));
+  for (const terrain of [NO_RULES, ruleSet(['RoughTerrain'])]) {
+    const exported = exportedSites.filter(({ rules }) => rules === terrain);
+    expect(new Set(exported.map(({ site }) => sites[site].MapTemplateID))).toEqual(all);
+  }
+  expect(exportedSites.flatMap(({ maps }) => maps)).toHaveLength(472);
 });
 
-/** Read out of the game with the mod Colony Map Export, in files like the app's */
-const exported = readdirSync(new URL('./fixtures/exported_maps', import.meta.url)).flatMap(
-  (name) => {
-    const file = readFile(`./fixtures/exported_maps/${name}`);
-    const [row, block] = name.split(/\D/).map(Number);
-    return Array.from({ length: FILE_SITES }, (_, place) => ({
-      site: coordinateTocoordinateString({
-        lat: row - LAT_LIMIT,
-        long: block * FILE_SITES + place - LONG_LIMIT,
-      }),
-      // Most sites in these files are empty
-      maps: file[2 * place] || file[2 * place + 1] ? parseColonyMaps(file, place) : [],
-    })).filter(({ maps }) => maps.length);
+test.each(exportedSites)(
+  '$site has everything exactly where the game puts it, with rules: $rules',
+  ({ site, rules, maps }) => {
+    const shipped = shippedMaps(site);
+    // The export sees the map before the game takes away four breakthroughs
+    const seen = ruleSet([...rules, 'ChaosTheory']);
+    const own = landscapesOf(shipped, rules).map(({ chance }, version) => ({
+      ...likeExported(everythingOn(site, sites[site], shipped, seen, version)),
+      chance: Math.round(100 * chance),
+    }));
+    // Maps with the same chance come in any order
+    const sorted = (list: object[]) =>
+      list
+        .map((map) => JSON.stringify(Object.entries(map).toSorted(([a], [b]) => (a < b ? -1 : 1))))
+        .toSorted();
+    expect(sorted(own)).toEqual(sorted(maps));
   },
 );
-
-test('has maps from the game for every base map', async () => {
-  const data = await parseMarsData(readFile('../public/mars_data.bin'));
-  const all = new Set(Object.values(data).map(({ MapTemplateID }) => MapTemplateID));
-  expect(new Set(exported.map(({ site }) => data[site].MapTemplateID))).toEqual(all);
-  expect(exported.flatMap(({ maps }) => maps)).toHaveLength(275);
-});
-
-test.each(exported)('$site has everything exactly where the game puts it', ({ site, maps }) => {
-  // The export sees the map before the game takes away four breakthroughs
-  const isBreakthrough = ({ kind }: Find) => kind === 'Breakthrough';
-  const rest = ({ finds, ...map }: ColonyMap) => ({
-    ...map,
-    finds: finds.filter((find) => !isBreakthrough(find)),
-  });
-  // The exports are always rounded down, the app's maps not at the edge of a sector
-  const down = (metres: number) =>
-    sectorIndex(metres - POSITION_STEP) === sectorIndex(metres) ? metres : metres - POSITION_STEP;
-  const roundDown = ({ finds, ...map }: ColonyMap): ColonyMap => ({
-    ...map,
-    finds: finds.map((find) => (find.rocks ? find : { ...find, x: down(find.x), y: down(find.y) })),
-  });
-  maps = maps.map(roundDown);
-  const shipped = shippedMaps(site).map(roundDown);
-  // Maps with the same chance come in any order
-  const sorted = (list: ColonyMap[]) => list.map((map) => JSON.stringify(rest(map))).toSorted();
-  expect(sorted(shipped)).toEqual(sorted(maps));
-  for (const map of shipped) {
-    const same = maps.find((other) => JSON.stringify(rest(other)) === JSON.stringify(rest(map)))!;
-    const all = same.finds.filter(isBreakthrough);
-    const left = map.finds.filter(isBreakthrough);
-    expect(all).toHaveLength(13);
-    expect(left).toHaveLength(9);
-    for (const find of left) expect(all).toContainEqual(find);
-  }
-});
 
 test.each<[coordinateString, number[]]>([
   ['38N79W', [1, 3, 4, 11]],
@@ -179,22 +209,74 @@ test.each<[coordinateString, number[]]>([
   expect(removed.toSorted((a, b) => a - b)).toEqual(missing);
 });
 
+/* ---- Game rules ---- */
+
+describe('the game rules of 70S42W, a site with many cold waves', () => {
+  const site: coordinateString = '70S42W';
+  const mapWith = (...rules: MapRule[]): ColonyMap =>
+    colonyMapOf(site, sites[site], shippedMaps(site), ruleSet(rules));
+  const places = ({ finds }: ColonyMap) =>
+    finds.map(({ kind, deep, x, y }) => [kind, deep, x, y].join());
+  const breakthroughs = (map: ColonyMap) => countFinds(map.finds).Breakthrough;
+
+  test('change its map', () => {
+    const usual = mapWith();
+    expect(usual.coldAreas).toHaveLength(2);
+    expect(breakthroughs(usual)).toBe(9);
+    // It already has the highest level
+    expect(mapWith('WinterIsComing')).toEqual(usual);
+    expect(mapWith('NoDisasters').coldAreas).toHaveLength(0);
+    const known = new Set(places(usual));
+    for (const rule of ['RoughTerrain', 'NoDisasters'] as const) {
+      const same = places(mapWith(rule)).filter((place) => known.has(place));
+      expect(same.length, rule).toBeLessThan(10);
+    }
+  });
+
+  test('can be combined', () => {
+    const all = MAP_RULES.map(({ id }) => id).filter((id) => id !== 'WinterIsComing');
+    const map = mapWith(...all);
+    for (const rule of all) {
+      const without = mapWith(...all.filter((other) => other !== rule));
+      expect(map, rule).not.toEqual(without);
+    }
+  });
+
+  test('Chaos Theory leaves all breakthroughs on the map, the sponsor Paradox adds some', () => {
+    const all = mapWith('ChaosTheory');
+    expect(breakthroughs(all)).toBe(13);
+    expect(places(all)).toEqual(expect.arrayContaining(places(mapWith())));
+    const more = breakthroughs(mapWith('Paradox', 'ChaosTheory'));
+    expect(more).toBeGreaterThanOrEqual(15);
+    expect(more).toBeLessThanOrEqual(17);
+    expect(breakthroughs(mapWith('Paradox'))).toBe(more - 4);
+  });
+});
+
+/** All of them would take too long */
 test('there is a sensible map for every site', () => {
-  const names = readdirSync(new URL('../public/colony_maps', import.meta.url));
+  const names = readdirSync(new URL('../public/colony_maps', import.meta.url)).filter((name) =>
+    name.endsWith('.bin'),
+  );
   const rows = 2 * LAT_LIMIT + 1;
   const blocks = (2 * LONG_LIMIT + 1) / FILE_SITES;
   expect(names).toHaveLength(rows * blocks);
-  // All of them would take too long
   for (const name of names.filter((_, i) => i % 40 === 0)) {
-    const file = readFile(`../public/colony_maps/${name}`);
+    const file = readMaps(name);
     for (let place = 0; place < FILE_SITES; place++) {
-      const maps = parseColonyMaps(file, place);
-      const chances = maps.reduce((sum, { chance }) => sum + chance, 0);
-      expect(chances).toBeGreaterThan(0.9);
-      expect(chances).toBeLessThan(1.05);
-      for (const map of maps) {
-        const { Breakthrough, FreeTech } = countFinds(map.finds);
-        expect({ Breakthrough, FreeTech }).toEqual({ Breakthrough: 9, FreeTech: 7 });
+      const spots = parseSpots(file, place);
+      for (const landscapes of [spots.normal, spots.rough]) {
+        const chances = landscapes.reduce((sum, { chance }) => sum + chance, 0);
+        expect(chances).toBeGreaterThan(0.9);
+        expect(chances).toBeLessThan(1.05);
+        for (const { own, lowest, highest } of landscapes) {
+          for (const { usual, paradox } of [own, lowest, highest]) {
+            const { Breakthrough, FreeTech } = usual.anomalies;
+            expect([Breakthrough.length, FreeTech.length]).toEqual([13, 7]);
+            expect(paradox.anomalies.Breakthrough.length).toBeGreaterThanOrEqual(15);
+          }
+          expect(highest.usual.coldAreas.length).toBeGreaterThan(0);
+        }
       }
     }
   }
@@ -206,9 +288,10 @@ test.skipIf(!existsSync(GAME))(
   async () => {
     const site: coordinateString = '41N81W';
     const data = await loadGameData([site]);
-    const maps = await calculateSite(site, data);
-    const file = packFile(Array.from({ length: FILE_SITES }, () => maps));
-    expect(parseColonyMaps(file, 0)).toEqual(shippedMaps(site));
+    expect(data.deposits).toEqual(deposits);
+    const spots = await calculateSite(site, data);
+    const file = packSpots(Array.from({ length: FILE_SITES }, () => spots));
+    expect(parseSpots(file, 0)).toEqual(shippedMaps(site).spots);
   },
   60_000,
 );

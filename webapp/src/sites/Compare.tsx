@@ -16,6 +16,7 @@ import { MAX_COMPARE, parseSites, setCompareSites, useCompareSites } from '../da
 import { SCORE_CRITERIA, scoreSites, useWeights } from '../data/score';
 import { RESOURCES, THREATS } from '../data/attributes';
 import { firstBreakthroughs, usePool } from '../data/dlc';
+import { useRules } from '../data/mapRules';
 import './Compare.css';
 
 interface CompareProps {
@@ -39,6 +40,7 @@ function Compare({ mapData }: CompareProps) {
   const pinned = useCompareSites();
   const weights = useWeights();
   const pool = usePool();
+  const rules = useRules();
   const scores = scoreSites(mapData, weights);
 
   const sites = pinned.filter((s) => mapData[s]);
@@ -90,7 +92,7 @@ function Compare({ mapData }: CompareProps) {
       render: (e, site) => (
         <Link
           className="map-thumb"
-          to={colonyUrl(site)}
+          to={colonyUrl(site, rules)}
           title={t('Open the colony map')}
           aria-label={t('Open the colony map')}
         >

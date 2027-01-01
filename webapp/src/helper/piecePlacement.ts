@@ -52,6 +52,35 @@ export interface PlacedPiece {
   replaces: boolean;
 }
 
+/** What a landscape should look like, from the presets in the game's Data/RandomMapPreset.lua */
+export interface TerrainPreset {
+  /** How much of the ground the playable pieces should cover, in percent */
+  playShare: number;
+  /** Least distance between two of them, in cells */
+  playDistance: number;
+  /** What goes below everything else */
+  baseKinds: readonly PieceKind[];
+  /** How much less likely the second copy of a piece is, in percent */
+  repeatPenalty: number;
+  /** How much similar pieces attract each other, in percent */
+  pull: number;
+}
+/** Without the game rule Rough Terrain (preset MAIN), and with it (preset RoughTerrain) */
+export const NORMAL_TERRAIN: TerrainPreset = {
+  playShare: 100,
+  playDistance: 14,
+  baseKinds: ['plain'],
+  repeatPenalty: 30,
+  pull: 100,
+};
+export const ROUGH_TERRAIN: TerrainPreset = {
+  playShare: 50,
+  playDistance: 17,
+  baseKinds: ['fill', 'plain', 'plainDecor'],
+  repeatPenalty: 25,
+  pull: 60,
+};
+
 export interface Landscape {
   /** How often the game builds this one, 0 to 1 */
   chance: number;
@@ -87,11 +116,11 @@ export function pickWeight(weights: readonly number[], random: number): number {
 }
 
 /** The weight of a piece that has been placed `count` times: the more often, the less likely */
-export function repeatedWeight(percent: number, count: number): number {
+export function repeatedWeight(percent: number, count: number, penalty: number): number {
   let weight = mulDiv(UNIT, percent, 100);
   if (weight === 0) return 0;
-  let less = 30;
-  for (let n = count; n > 0 && less > 0; n--, less -= 3) {
+  const step = divide(penalty, 10);
+  for (let n = count, less = penalty; n > 0 && less > 0; n--, less -= step) {
     weight = divide(weight * (100 - less), 100);
   }
   return Math.max(1, weight);
@@ -148,7 +177,8 @@ export function fillCircle(
 
 const largest = (grid: Uint16Array) => {
   let result = 0;
-  for (const value of grid) if (value > result) result = value;
+  // Much faster than for...of
+  for (let i = 0; i < grid.length; i++) if (grid[i] > result) result = grid[i];
   return result;
 };
 
@@ -297,9 +327,28 @@ const GROUND_ORDER: Record<Step, number> = {
 };
 
 const UNIT = 4096;
-/** How far similar pieces attract each other, in cells and percent */
+/** How far similar pieces attract each other, in cells */
 const PULL_RANGE = 64;
-const PULL = 100;
+
+/** Attracts similar pieces to a place, as strong as `pull` on the piece itself and less around it */
+export function addPull(grid: Uint16Array, pull: number, x: number, y: number, maxRadius: number) {
+  const inner = inCells(maxRadius);
+  const outer = inner + PULL_RANGE;
+  for (let row = Math.max(0, y - outer); row <= Math.min(SIZE - 1, y + outer); row++) {
+    for (let column = Math.max(0, x - outer); column <= Math.min(SIZE - 1, x + outer); column++) {
+      const square = (row - y) ** 2 + (column - x) ** 2;
+      if (square >= outer ** 2) continue;
+      const i = row * SIZE + column;
+      const old = grid[i];
+      const value =
+        square <= inner ** 2
+          ? pull
+          : old + divide((outer - Math.floor(Math.sqrt(square))) * (pull - old), PULL_RANGE);
+      if (value > old) grid[i] = value;
+    }
+  }
+}
+export const noPull = () => new Uint16Array(CELLS).fill(1);
 
 interface Placed {
   piece: Piece;
@@ -313,6 +362,7 @@ export interface PlacementInput {
   altitude: number;
   base: BaseGrids;
   list: PieceList;
+  terrain: TerrainPreset;
 }
 
 /** How the game fills a map with pieces. Later steps of the game go on with its results. */
@@ -325,6 +375,7 @@ export class Placement {
   private readonly seed: bigint;
   private readonly base: BaseGrids;
   private readonly list: PieceList;
+  readonly terrain: TerrainPreset;
   private readonly allStarts: Starts;
   /** Gets the starts that lead to another landscape */
   private readonly leave: (starts: number[]) => void;
@@ -333,8 +384,8 @@ export class Placement {
   readonly styles: RockStyle[];
   private readonly styleOf: Int8Array;
   private readonly masks = new Map<RockStyle, Uint8Array>();
-  readonly groundArea: number;
-  /** The playable area so far, in square metres */
+  /** The playable area that the game wants, and that it has so far, in square metres */
+  readonly wantedArea: number;
   playArea = 0;
   readonly counts = new Map<Piece, number>();
   /** How much similar pieces attract each other, for each group */
@@ -347,6 +398,7 @@ export class Placement {
     this.seed = siteSeed(input.coord);
     this.base = input.base;
     this.list = input.list;
+    this.terrain = input.terrain;
     this.allStarts = all;
     this.starts = starts;
     this.leave = leave;
@@ -372,7 +424,9 @@ export class Placement {
       const mask = levels.map((level, i) => (level === MOUNTAINS || styleAt[i] === number ? 1 : 0));
       if (mask.includes(0)) this.masks.set(style, mask);
     });
-    this.groundArea = this.styleOf.reduce((sum, n) => sum + (n >= 0 ? 1 : 0), 0) * CELL_METRES ** 2;
+    const groundArea =
+      this.styleOf.reduce((sum, n) => sum + (n >= 0 ? 1 : 0), 0) * CELL_METRES ** 2;
+    this.wantedArea = mulDiv(groundArea, this.terrain.playShare, 100);
   }
 
   run() {
@@ -401,7 +455,7 @@ export class Placement {
 
   /** Every further copy of a piece is less likely */
   private repeatedWeight(piece: Piece): number {
-    return repeatedWeight(piece.weight, this.counts.get(piece) ?? 0);
+    return repeatedWeight(piece.weight, this.counts.get(piece) ?? 0, this.terrain.repeatPenalty);
   }
 
   private add(piece: Piece, cell: number, step: Step): Placed {
@@ -415,22 +469,8 @@ export class Placement {
   /** From now on, this place attracts others of the group */
   private pull(group: string, { piece, x, y }: Placed) {
     let grid = this.pulls.get(group);
-    if (!grid) this.pulls.set(group, (grid = new Uint16Array(CELLS).fill(1)));
-    const inner = inCells(piece.maxRadius);
-    const outer = inner + PULL_RANGE;
-    for (let row = Math.max(0, y - outer); row <= Math.min(SIZE - 1, y + outer); row++) {
-      for (let column = Math.max(0, x - outer); column <= Math.min(SIZE - 1, x + outer); column++) {
-        const square = (row - y) ** 2 + (column - x) ** 2;
-        if (square >= outer ** 2) continue;
-        const i = row * SIZE + column;
-        const old = grid[i];
-        const value =
-          square <= inner ** 2
-            ? PULL
-            : old + divide((outer - Math.floor(Math.sqrt(square))) * (PULL - old), PULL_RANGE);
-        if (value > old) grid[i] = value;
-      }
-    }
+    if (!grid) this.pulls.set(group, (grid = noPull()));
+    addPull(grid, this.terrain.pull, x, y, piece.maxRadius);
   }
 
   private pickAttracted(groups: readonly string[], random: number): number {
@@ -439,7 +479,7 @@ export class Placement {
       const grid = this.pulls.get(group);
       if (!grid) continue;
       for (let i = 0; i < CELLS; i++) {
-        if (values[i]) values[i] = divide(values[i] * grid[i], PULL);
+        if (values[i]) values[i] = divide(values[i] * grid[i], 100);
       }
     }
     return pickCell(values, random);
@@ -622,7 +662,7 @@ export class Placement {
         if (count > 0) {
           // Not too close to the others, but not too far away either
           distances(taken, apart);
-          const nearest = Math.max(radius + 14, divide(radius * 115, 100));
+          const nearest = Math.max(radius + this.terrain.playDistance, divide(radius * 115, 100));
           const farthest = Math.max(radius + 256, nearest + 2);
           for (let i = 0; i < CELLS; i++) {
             if (zone[i] && apart[i] > nearest && apart[i] <= farthest) zone[i] = UNIT + 1;
@@ -643,10 +683,10 @@ export class Placement {
         continue;
       }
       const area = this.playArea + piece.playArea;
-      if (Math.abs(this.groundArea - this.playArea) < Math.abs(this.groundArea - area)) break;
+      if (Math.abs(this.wantedArea - this.playArea) < Math.abs(this.wantedArea - area)) break;
       this.playArea = area;
       const { x, y } = this.add(piece, cell, 'playable');
-      if (area >= this.groundArea) break;
+      if (area >= this.wantedArea) break;
       fillCircle(taken, 1, x, y, radius);
       fillCircle(blocked, 1, x, y, radius);
       count++;
@@ -743,11 +783,23 @@ export class Placement {
     }
   }
 
+  /** The more playable area is missing, the likelier are pieces that have some */
+  weightByArea(weight: number, playArea: number, smallestPlayArea: number): number {
+    if (weight === 0) return 0;
+    if (playArea === 0) {
+      weight = mulDiv(weight, this.playArea, this.wantedArea);
+    } else if (this.wantedArea > this.playArea) {
+      weight = mulDiv(weight, playArea, smallestPlayArea);
+      weight = mulDiv(weight, this.wantedArea - this.playArea, this.wantedArea);
+    }
+    return Math.max(1, weight);
+  }
+
   /** Plains below everything else */
   private placeBase() {
     const random = stepStream(this.seed, 'FindPrefabPos_Base');
     const { zone } = this;
-    let pieces = this.piecesOf('plain').filter(({ minRadius }) => minRadius > 0);
+    let pieces = this.piecesOf(...this.terrain.baseKinds).filter(({ minRadius }) => minRadius > 0);
     const smallest = inCells(Math.min(...pieces.map(({ minRadius }) => minRadius)));
     const room = new Uint16Array(CELLS);
     distances(
@@ -758,15 +810,8 @@ export class Placement {
     for (let i = 0; i < CELLS; i++) free[i] = room[i] > smallest && this.isGround(i) ? 1 : 0;
     for (const { piece, x, y } of this.placed) fillCircle(free, 0, x, y, inCells(piece.minRadius));
     const weigh = (piece: Piece) => {
-      let weight = this.repeatedWeight(piece);
-      if (weight === 0) return 0;
-      if (piece.playArea === 0) {
-        weight = mulDiv(weight, this.playArea, this.groundArea);
-      } else if (this.groundArea > this.playArea) {
-        weight = mulDiv(weight, piece.playArea, this.list.smallestPlayArea);
-        weight = mulDiv(weight, this.groundArea - this.playArea, this.groundArea);
-      }
-      return Math.max(1, weight);
+      const weight = this.repeatedWeight(piece);
+      return this.weightByArea(weight, piece.playArea, this.list.smallestPlayArea);
     };
     for (;;) {
       const piece = pieces[pickWeight(pieces.map(weigh), random.next())];

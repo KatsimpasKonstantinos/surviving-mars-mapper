@@ -12,8 +12,9 @@ Usage:  python log2colonymaps.py [log files or folders]
 
 Then:   pnpm --dir webapp exec vp test colonyMaps
 
-Writes to webapp/tests/fixtures/exported_maps, in the format of the app's own colony maps (see
-webapp/scripts/colonyMaps/format.ts). Most sites in these files are empty, with length 0.
+Writes to webapp/tests/fixtures/exported_maps, with a folder for each combination of game rules.
+The format is described in webapp/tests/exportedMaps.ts, which reads them. Most sites in these
+files are empty, with length 0.
 """
 
 import csv
@@ -47,9 +48,15 @@ SITE_FIELDS = (
 # Rocks this close to each other form one group, in metres
 ROCK_DISTANCE = 160
 
-# These change the terrain, the cold areas (which attract other finds), or how much there is
-OTHER_MAP_RULES = {"RoughTerrain", "WinterIsComing", "NoDisasters"}
-OTHER_MAP_SPONSORS = {"paradox"}
+# These change the terrain, the cold areas (which attract other finds), or how much there is. The
+# names are the ones in the links to colony maps (webapp/src/helper/mapRules.ts), in their order.
+MAP_RULES = {
+    "RoughTerrain": "rough-terrain",
+    "WinterIsComing": "winter-is-coming",
+    "NoDisasters": "no-disasters",
+}
+MAP_SPONSORS = {"paradox": "paradox-interactive"}
+NO_RULES = "no-rules"
 
 
 def number(text: str) -> int:
@@ -223,11 +230,16 @@ def reason_to_skip(fields: dict[str, str], known: dict[str, dict]) -> str | None
         return "unknown site"
     if fields["template"] != site["MapTemplateID"] or fields["seed"] != site["Seed"]:
         return "not the usual map of this site"
-    if fields["sponsor"] in OTHER_MAP_SPONSORS:
-        return "this sponsor adds breakthroughs"
-    if rules := OTHER_MAP_RULES.intersection(fields["rules"].split(",")):
-        return f"other map because of {', '.join(sorted(rules))}"
     return None
+
+
+def case_of(fields: dict[str, str]) -> tuple[str, str]:
+    """The folder for the game rules, and the site"""
+    active = fields["rules"].split(",")
+    names = [name for rule, name in MAP_RULES.items() if rule in active]
+    if fields["sponsor"] in MAP_SPONSORS:
+        names.append(MAP_SPONSORS[fields["sponsor"]])
+    return ",".join(names) or NO_RULES, fields["coords"]
 
 
 def main():
@@ -240,7 +252,7 @@ def main():
     with open(WEBAPP / "public" / "mars_data.csv", encoding="utf8") as file:
         known = {row["Coords"]: row for row in csv.DictReader(file)}
 
-    exports: dict[str, tuple[list, int]] = {}
+    exports: dict[tuple[str, str], tuple[list, int]] = {}
     games: list[tuple[dict, dict]] = []
     again, changed, skipped, versions, mods = 0, [], {}, set(), set()
     damaged = old = 0
@@ -249,55 +261,61 @@ def main():
         damaged, old = damaged + log.damaged, old + log.old
         games += [game for game in log.games if not reason_to_skip(game[0], known)]
         for fields, maps, left_out in log.sites:
-            coords = fields["coords"]
             if reason := reason_to_skip(fields, known):
-                skipped[coords] = reason
+                skipped[fields["coords"]] = reason
                 continue
+            case = case_of(fields)
             result = (merge_equal(maps), left_out)
-            if coords in exports:
-                if exports[coords] == result:
+            if case in exports:
+                if exports[case] == result:
                     again += 1
                 else:
-                    changed.append(coords)
-            exports[coords] = result
+                    changed.append(case)
+            exports[case] = result
             versions.add(fields["game"])
             mods.update(filter(None, fields["mods"].split(",")))
 
-    blocks: dict[tuple[int, int], dict[int, bytes]] = {}
+    blocks: dict[tuple[str, int, int], dict[int, bytes]] = {}
     unknown: set[str] = set()
-    for coords, (maps, left_out) in exports.items():
+    for (rules, coords), (maps, left_out) in exports.items():
         if left_out:
             continue
         site = site_number(coords)
         unknown.update(kind for _, groups in maps for kind in groups if kind not in KINDS)
         row, column = divmod(site, COLUMNS)
-        blocks.setdefault((row, column // BLOCK), {})[column % BLOCK] = pack_site(maps)
+        blocks.setdefault((rules, row, column // BLOCK), {})[column % BLOCK] = pack_site(maps)
 
-    OUTPUT.mkdir(parents=True, exist_ok=True)
-    for (row, block), sites in blocks.items():
-        file = OUTPUT / f"{row}-{block}.bin"
+    for (rules, row, block), sites in blocks.items():
+        file = OUTPUT / rules / f"{row}-{block}.bin"
+        file.parent.mkdir(parents=True, exist_ok=True)
         packed = unpack_block(file.read_bytes()) if file.exists() else [b""] * BLOCK
         for place, data in sites.items():
             packed[place] = data
         file.write_bytes(pack_block(packed))
 
-    several = [coords for coords, (maps, _) in exports.items() if len(maps) > 1]
+    def names(cases: list[tuple[str, str]]) -> str:
+        return ", ".join(c if r == NO_RULES else f"{c} ({r})" for r, c in cases[:20])
+
+    several = [case for case, (maps, _) in exports.items() if len(maps) > 1]
     print(f"{len(exports)} sites in {len(logs)} logs")
-    print(f"  {len(several)} have several maps: {', '.join(several[:20])}")
-    if cut := [coords for coords, (_, left_out) in exports.items() if left_out]:
-        print(f"  Not used, because the mod did not build all of their maps: {', '.join(cut[:20])}")
+    for rules in sorted({rules for rules, _ in exports}):
+        print(f"  {sum(rules == other for other, _ in exports)} with {rules}")
+    print(f"  {len(several)} have several maps: {names(several)}")
+    if cut := [case for case, (_, left_out) in exports.items() if left_out]:
+        print(f"  Not used, because the mod did not build all of their maps: {names(cut)}")
     if again or changed:
         print(f"  Exported again: {again} with the same result, {len(changed)} with another one")
-        print("".join(f"    Changed: {coords}\n" for coords in changed[:20]), end="")
+        if changed:
+            print(f"    Changed: {names(changed)}")
 
-    checked = [(f["coords"], groups) for f, groups in games if f["coords"] in exports]
+    checked = [(case_of(f), groups) for f, groups in games if case_of(f) in exports]
     wrong = [c for c, groups in checked if all(groups != other for _, other in exports[c][0])]
     if games:
         print(f"  {len(checked) - len(wrong)} of {len(checked)} new games had one of these maps")
-        if left := {f["coords"] for f, _ in games} - set(exports):
-            print(f"    Export these sites to compare them, too: {', '.join(sorted(left)[:20])}")
-    for coords in wrong:
-        print(f"  WRONG: a new game at {coords} had a map that is not among the exported ones")
+        if left := {case_of(f) for f, _ in games} - set(exports):
+            print(f"    Export these sites to compare them, too: {names(sorted(left))}")
+    for case in wrong:
+        print(f"  WRONG: a new game at {names([case])} had a map that is not among the exported ones")
 
     for coords, reason in list(skipped.items())[:20]:
         print(f"  Skipped {coords}: {reason}")

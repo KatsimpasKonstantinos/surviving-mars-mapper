@@ -1,9 +1,10 @@
 -- Writes where everything is on a finished surface map to the game log, for the exact colony
 -- maps of the web app (see ../../README.md).
 --
--- Two buttons on the landing site screen export without starting a colony: the selected site, or
--- test sites all over Mars. Some sites have several possible maps; the buttons export all of
--- them. Every new game is exported as well, to compare its map with those.
+-- Two buttons on the landing site screen export without starting a colony: the selected site with
+-- the chosen game rules and sponsor, or test sites all over Mars with all of those that change
+-- maps. Some sites have several possible maps; the buttons export all of them. Every new game is
+-- exported as well, to compare its map with those.
 --
 -- Three kinds of lines, with "|"-separated fields:
 --   MAPX|SITE|<format>|<coords>|<map template>|<seed>|<game version>|<assets version>|<source>|
@@ -40,6 +41,19 @@ local TEST_SITES = [[
 68S32E 48S23E 21S180E 55S180E 28S180E 46N67E 53N133E 26N12W 21N133W 62N164W 48N62E 57S5E 70S87E
 43N109E 68S177E 20S80E
 ]]
+
+-- What changes maps, for every so many of the test sites. The levels of cold waves only decide about
+-- the cold areas, and Paradox only gets more breakthroughs, so a few sites are enough for these.
+local TEST_CASES = {
+    { every = 1, rules = {} },
+    { every = 1, rules = { RoughTerrain = true } },
+    { every = 6, rules = { WinterIsComing = true } },
+    { every = 6, rules = { NoDisasters = true } },
+    { every = 6, rules = {}, sponsor = "paradox" },
+    { every = 9, rules = { RoughTerrain = true, WinterIsComing = true } },
+    { every = 9, rules = { RoughTerrain = true, NoDisasters = true }, sponsor = "paradox" },
+    { every = 9, rules = { WinterIsComing = true }, sponsor = "paradox" },
+}
 
 -- Gives up after this many errors in a row
 local MAX_FAILURES = 3
@@ -508,7 +522,7 @@ local overlay_grids = {}
 
 -- What the game does itself to start a game by script (AgentPlayTest.lua), but without the
 -- underground map: it is built after the surface map and does not change it
-local function GenerateSite(lat, long)
+local function GenerateSite(lat, long, rules, sponsor)
     -- Otherwise the game reports every one of these games to its server
     netAllowGossip = false
     DoneGame()
@@ -519,14 +533,18 @@ local function GenerateSite(lat, long)
     InitNewGameMissionParams()
     NewGame(GetPGGameSettings())
     PGGameSettingsDestroy()
-    SetNewGameDefaultSettings("regular", GetDefaultGameRules())
+    SetNewGameDefaultSettings("regular", rules)
+    Game.idMissionSponsor = sponsor or Game.idMissionSponsor
     GenerateRocketCargo()
     GetOverlayValues(lat * 60, long * 60, overlay_grids)
     local params = g_CurrentMapParams
     params.rocket_name, params.rocket_name_base = GenerateRocketName(true)
 
+    -- Like GenerateCurrentRandomMap
     local map = GetCurrentRandomMapName()
-    GenerateRandomMap(map, MapData[map].RandomMapPreset or "MAIN", {
+    local preset = IsGameRuleActive("RoughTerrain") and "RoughTerrain"
+        or MapData[map].RandomMapPreset or "MAIN"
+    GenerateRandomMap(map, preset, {
         dont_gen_additional = true,
         no_new_game = true,
     })
@@ -580,15 +598,15 @@ local function Duration(ms)
 end
 
 -- Builds and writes all maps of a site; whether that worked
-local function ExportSite(lat, long)
-    local coords = Coords(lat, long)
+local function ExportSite(site)
+    local coords = Coords(site.lat, site.long)
     open = { all_starts }
     map_number = 0
     while #open > 0 and map_number < MAX_MAPS do
         starts, possible_orders = table.remove(open), {}
         map_number = map_number + 1
         last_export = false
-        local ok, err = sprocall(GenerateSite, lat, long)
+        local ok, err = sprocall(GenerateSite, site.lat, site.long, site.rules, site.sponsor)
         if not ok then
             print("[Colony Map Export] " .. coords .. ": " .. tostring(err))
             sprocall(ResetGenerator)
@@ -606,8 +624,8 @@ local function ExportEach(sites, progress)
     local failures = 0
     WaitPlanetCamera("PlanetMars", "close")
     for i, site in ipairs(sites) do
-        local lat, long = site[1], site[2]
-        local text = string.format("Exporting site %d of %d: %s", i, #sites, Coords(lat, long))
+        local text = string.format("Exporting site %d of %d: %s", i, #sites,
+            Coords(site.lat, site.long))
         if progress.exported > 0 then
             local each = (GetPreciseTicks() - progress.start) // progress.exported
             text = string.format("%s\n%d.%d s per site, %s left\nHold Esc to stop.",
@@ -615,7 +633,7 @@ local function ExportEach(sites, progress)
         end
         sprocall(ShowProgress, text)
 
-        if ExportSite(lat, long) then
+        if ExportSite(site) then
             failures = 0
             progress.exported = progress.exported + 1
         else
@@ -664,7 +682,12 @@ local function Ask(text, yes, no)
 end
 
 local function ExportThisSite(lat, long)
-    local _, exported = ExportSites({ { lat, long } })
+    local _, exported = ExportSites({ {
+        lat = lat,
+        long = long,
+        rules = table.copy(Game.game_rules or empty_table),
+        sponsor = Game.idMissionSponsor,
+    } })
     if exported == 0 then
         Message("This site could not be exported. The game log says why.")
     else
@@ -672,15 +695,29 @@ local function ExportThisSite(lat, long)
     end
 end
 
-local function ExportTestSites()
+-- Each of the test cases begins with another site
+local function TestSites()
     local sites = {}
-    for lat, north, long, west in string.gmatch(TEST_SITES, "(%d+)([NS])(%d+)([WE])") do
-        sites[#sites + 1] = {
-            tonumber(lat) * (north == "N" and -1 or 1),
-            tonumber(long) * (west == "W" and -1 or 1),
-        }
+    for case, settings in ipairs(TEST_CASES) do
+        local i = 0
+        for lat, north, long, west in string.gmatch(TEST_SITES, "(%d+)([NS])(%d+)([WE])") do
+            i = i + 1
+            if (i + case) % settings.every == 0 then
+                sites[#sites + 1] = {
+                    lat = tonumber(lat) * (north == "N" and -1 or 1),
+                    long = tonumber(long) * (west == "W" and -1 or 1),
+                    rules = settings.rules,
+                    sponsor = settings.sponsor,
+                }
+            end
+        end
     end
-    if not Ask(string.format("%d sites all over Mars. This takes about ten minutes. Hold Esc to stop.",
+    return sites
+end
+
+local function ExportTestSites()
+    local sites = TestSites()
+    if not Ask(string.format("%d sites all over Mars, with and without game rules. This takes about 20 minutes. Hold Esc to stop.",
             #sites), "Start", "Cancel") then
         return
     end

@@ -2,7 +2,7 @@
  * Every address of the site is built and read here:
  *
  *   /12N45E?layer=dust-devils&view=2d            map of Mars
- *   /colony/12N45E?view=2d                       map of the colony there, on the same page
+ *   /colony/12N45E?rules=no-disasters&view=2d    map of the colony there, on the same page
  *   /breakthrough/12N45E/hive-mind/cloning?dlc=all  breakthrough tree with its picks
  *   /compare/12N45E/22N33W                       comparison
  *   /finder, /faq
@@ -11,6 +11,7 @@ import type { coordinateString } from '../types.ts';
 import { normalizeCoordinateInput } from '../helper.ts';
 import { ALL_DLCS_POOL, DLCS, poolFor, type BreakthroughPool } from './breakthroughPool.ts';
 import { formatBreakthroughName } from './BreakthroughTiers.ts';
+import { MAP_RULES, ruleSet, type MapRule } from './mapRules.ts';
 
 /** Map heatmap layer, e.g. `?layer=metals` */
 export const LAYER_PARAM = 'layer';
@@ -18,6 +19,8 @@ export const LAYER_PARAM = 'layer';
 export const VIEW_PARAM = 'view';
 /** DLCs a breakthrough tree was made for: `?dlc=all`, `?dlc=machine-utopia`; none = left out */
 export const DLC_PARAM = 'dlc';
+/** Game rules of a colony map: `?rules=rough-terrain,no-disasters`; none = left out */
+export const RULES_PARAM = 'rules';
 
 const ALL_DLCS = 'all';
 
@@ -58,7 +61,21 @@ export function breakthroughUrl(
   return ['/breakthrough', site, ...picks.map(slugify)].join('/') + searchString(params);
 }
 
-export const colonyUrl = (site: coordinateString) => `/colony/${site}`;
+/** Puts the game rules of a colony map into a query, or takes them out */
+export function withRules(search: string, rules: readonly MapRule[]): string {
+  const params = new URLSearchParams(search);
+  const active = MAP_RULES.filter(({ id }) => rules.includes(id));
+  if (active.length) params.set(RULES_PARAM, active.map(({ name }) => slugify(name)).join(','));
+  else params.delete(RULES_PARAM);
+  return searchString(params);
+}
+
+/**
+ * The game rules are part of the link: they decide what the map looks like. `search` is the query
+ * of the planet's map, to keep its view.
+ */
+export const colonyUrl = (site: coordinateString, rules: readonly MapRule[], search = '') =>
+  `/colony/${site}${withRules(search, rules)}`;
 
 export const compareUrl = (sites: readonly coordinateString[]) => ['/compare', ...sites].join('/');
 
@@ -129,6 +146,12 @@ export function readDlcs(search: string): BreakthroughPool {
   const names = new URLSearchParams(search).get(DLC_PARAM)?.split(',') ?? [];
   if (names.includes(ALL_DLCS)) return ALL_DLCS_POOL;
   return poolFor(DLCS.filter((d) => names.includes(slugify(d.name))).map((d) => d.id));
+}
+
+/** The game rules of a link to a colony map. No parameter means none; unknown ones are ignored. */
+export function readRules(search: string): readonly MapRule[] {
+  const names = new URLSearchParams(search).get(RULES_PARAM)?.split(',') ?? [];
+  return ruleSet(MAP_RULES.filter(({ name }) => names.includes(slugify(name))).map(({ id }) => id));
 }
 
 /** Finds the key a slug in the address stands for */

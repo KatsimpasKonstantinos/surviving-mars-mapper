@@ -20,6 +20,7 @@ export interface Place {
 export const cellAt = (x: number, y: number) => Math.floor(y / CELL) * SIZE + Math.floor(x / CELL);
 export const columnOf = (cell: number) => cell % SIZE;
 export const rowOfCell = (cell: number) => Math.floor(cell / SIZE);
+export const cellOf = (column: number, row: number) => row * SIZE + column;
 /** Where a cell begins, in centimetres */
 export const placeOf = (cell: number): Place => ({
   x: columnOf(cell) * CELL,
